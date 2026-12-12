@@ -1,0 +1,3434 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NS Compiler Studio — Photo Gallery &amp; Albums</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Playfair Display -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- jsPDF for per-frame PDF Download -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            serif: ['Playfair Display', 'Georgia', 'serif'],
+          },
+          colors: {
+            void: '#0d0f12',
+            card: '#14171c',
+            elevated: '#1b1f26',
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      background-color: #0d0f12;
+      color: #f3f4f6;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      min-height: 100vh;
+    }
+
+    /* Glassmorphism Utilities */
+    .glass-nav {
+      background: rgba(13, 15, 18, 0.82);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .glass-pill {
+      background: rgba(20, 23, 28, 0.85);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    .home-stage {
+      position: relative;
+      width: 100%;
+      height: 100vh;
+      height: 100dvh;
+      min-height: 0;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 45%, #161a22 0%, #0b0d11 75%);
+    }
+
+    .home-stage:fullscreen,
+    .home-stage:-webkit-full-screen {
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      max-width: none;
+      background-color: #0d0f12;
+    }
+
+    .home-stage:fullscreen .scroll-cue,
+    .home-stage:-webkit-full-screen .scroll-cue {
+      display: none;
+    }
+
+    .intro-stage {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent;
+    }
+
+    #introCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .vignette-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background:
+        radial-gradient(circle at center, rgba(11, 13, 17, 0.06) 25%, rgba(11, 13, 17, 0.68) 100%),
+        linear-gradient(to top, rgba(11, 13, 17, 0.85) 0%, rgba(11, 13, 17, 0.15) 45%, rgba(11, 13, 17, 0.45) 100%);
+      z-index: 2;
+    }
+
+    .hero-overlay {
+      position: absolute;
+      left: clamp(16px, 5vw, 72px);
+      bottom: clamp(76px, 11vh, 118px);
+      z-index: 3;
+      width: min(820px, 90vw);
+      padding: 0;
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 12px;
+      pointer-events: none;
+    }
+
+    .hero-overlay.editing {
+      pointer-events: auto;
+    }
+
+    .hero-overlay.editing .identity-block {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .editable-intro-text {
+      max-width: 100%;
+      overflow-wrap: anywhere;
+      outline: none;
+    }
+
+    .hero-overlay.editing .editable-intro-text {
+      cursor: text;
+    }
+
+    .hero-overlay.editing .editable-intro-text:focus {
+      outline: 1px solid rgba(251, 191, 36, 0.7);
+      outline-offset: 4px;
+      border-radius: 4px;
+    }
+
+    .birthday-pill-wrap {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      max-width: 100%;
+      animation: popUpGoDown 3.2s cubic-bezier(0.34, 1.45, 0.64, 1) infinite;
+      will-change: transform, opacity;
+    }
+
+    .birthday-label {
+      display: inline-block;
+      max-width: 100%;
+      padding: 6px 16px;
+      border-radius: 999px;
+      font-size: clamp(0.75rem, 1.6vw, 0.92rem);
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: lowercase;
+      color: #fde68a;
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(251, 191, 36, 0.38);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45), 0 0 24px rgba(245, 158, 11, 0.16);
+      backdrop-filter: blur(8px);
+    }
+
+    @keyframes popUpGoDown {
+      0% { transform: translateY(18px) scale(0.84); opacity: 0.45; }
+      28% { transform: translateY(-10px) scale(1.06); opacity: 1; }
+      50% { transform: translateY(-4px) scale(1); opacity: 1; }
+      78% { transform: translateY(16px) scale(0.88); opacity: 0.55; }
+      100% { transform: translateY(18px) scale(0.84); opacity: 0.45; }
+    }
+
+    .identity-block {
+      width: 100%;
+      min-width: 0;
+      opacity: 0;
+      transform: translateY(22px);
+      transition: opacity 1.4s cubic-bezier(0.22, 1, 0.36, 1), transform 1.4s cubic-bezier(0.22, 1, 0.36, 1);
+      text-shadow: 0 10px 35px rgba(0, 0, 0, 0.85);
+    }
+
+    .identity-block.revealed {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .main-title {
+      font-family: 'Playfair Display', Georgia, serif;
+      font-size: clamp(2rem, 6.2vw, 4.35rem);
+      font-weight: 700;
+      line-height: 1.08;
+      letter-spacing: 0.04em;
+      max-width: 100%;
+      overflow-wrap: anywhere;
+      color: #ffffff;
+      text-transform: uppercase;
+    }
+
+    .sub-title {
+      margin-top: 8px;
+      font-size: clamp(0.82rem, 2vw, 1.15rem);
+      font-weight: 600;
+      letter-spacing: 0.22em;
+      line-height: 1.45;
+      max-width: 100%;
+      overflow-wrap: anywhere;
+      text-transform: uppercase;
+      color: #fbbf24;
+    }
+
+    .status-badge {
+      position: absolute;
+      top: 84px;
+      left: 18px;
+      z-index: 4;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      color: rgba(226, 232, 240, 0.78);
+      background: rgba(17, 20, 26, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      backdrop-filter: blur(8px);
+      pointer-events: none;
+    }
+
+    .scroll-cue {
+      position: absolute;
+      z-index: 4;
+      left: 50%;
+      bottom: 26px;
+      transform: translateX(-50%);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: #d1d5db;
+      font-size: 13px;
+      text-decoration: none;
+      transition: color 0.2s ease;
+    }
+
+    .scroll-cue:hover {
+      color: #fbbf24;
+    }
+
+    .controls-bar {
+      position: absolute;
+      bottom: 18px;
+      right: 18px;
+      z-index: 5;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      max-width: calc(100% - 36px);
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .intro-adjust-control {
+      position: relative;
+    }
+
+    .intro-adjust-control > summary {
+      list-style: none;
+      cursor: pointer;
+    }
+
+    .intro-adjust-control > summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .intro-adjust-panel {
+      position: absolute;
+      right: 0;
+      bottom: calc(100% + 10px);
+      width: min(240px, calc(100vw - 24px));
+      z-index: 6;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .birthday-pill-wrap { animation: none; }
+      .identity-block { transition: none; }
+    }
+
+    /* =========================================================================
+       PAGE 1: HOME (Full-Screen Dot Pop Intro)
+       ========================================================================= */
+    /* =========================================================================
+       PAGE 2: GALLERY FRAMES (Museum Mat-Board & Frame Styling)
+       ========================================================================= */
+    .museum-frame {
+      background: linear-gradient(145deg, #1b1f26 0%, #111318 100%);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      box-shadow:
+        0 30px 60px -15px rgba(0, 0, 0, 0.75),
+        inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+
+    .mat-board {
+      background: #f5f3ef;
+      padding: clamp(14px, 3vw, 32px);
+      box-shadow:
+        inset 0 2px 10px rgba(0, 0, 0, 0.18),
+        0 4px 20px rgba(0, 0, 0, 0.45);
+    }
+
+    .photo-bevel {
+      box-shadow:
+        inset 0 0 0 1px rgba(0, 0, 0, 0.15),
+        0 1px 4px rgba(0, 0, 0, 0.2);
+    }
+
+    /* Auto-adjusting frame container tailored to each photo's natural aspect ratio */
+    .auto-ratio-frame {
+      aspect-ratio: var(--photo-ratio, 16 / 10);
+      width: auto;
+      height: auto;
+      max-width: 100%;
+      max-height: min(62vh, 560px);
+    }
+
+    .book-auto-ratio-frame {
+      aspect-ratio: var(--photo-ratio, 4 / 3);
+      width: auto;
+      height: auto;
+      max-width: 100%;
+      max-height: 100%;
+    }
+
+    @media (max-width: 640px) {
+      .hero-overlay {
+        width: 90vw;
+      }
+
+      .sub-title {
+        letter-spacing: 0.12em;
+      }
+
+      .controls-bar {
+        left: 12px;
+        right: 12px;
+        bottom: 58px;
+        gap: 6px;
+      }
+
+      .controls-bar button {
+        padding-left: 10px;
+        padding-right: 10px;
+      }
+
+      .intro-adjust-control > summary {
+        padding-left: 10px;
+        padding-right: 10px;
+      }
+
+      .status-badge {
+        top: 76px;
+        left: 12px;
+      }
+    }
+
+    /* =========================================================================
+       PAGE 3: 3D FLIP ALBUM (Realistic Page Turning Book)
+       ========================================================================= */
+    .book-scene {
+      perspective: 2200px;
+      width: 100%;
+      max-width: 980px;
+      height: clamp(360px, 62vh, 580px);
+      position: relative;
+      user-select: none;
+    }
+
+    .book-wrapper {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      transform-style: preserve-3d;
+      transition: transform 0.8s cubic-bezier(0.25, 1, 0.5, 1);
+    }
+
+    /* Shift book center smoothly when cover is closed vs open spread */
+    .book-wrapper.closed-front {
+      transform: translateX(-25%);
+    }
+    .book-wrapper.closed-back {
+      transform: translateX(25%);
+    }
+    .book-wrapper.open-spread {
+      transform: translateX(0%);
+    }
+
+    .book-sheet {
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 50%;
+      height: 100%;
+      transform-origin: left center;
+      transform-style: preserve-3d;
+      transition: transform 0.95s cubic-bezier(0.645, 0.045, 0.355, 1);
+      cursor: pointer;
+    }
+
+    .book-sheet.flipped {
+      transform: rotateY(-180deg);
+    }
+
+    .sheet-face {
+      position: absolute;
+      inset: 0;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    /* Front side of a leaf (Right-hand page when unflipped) */
+    .sheet-front {
+      background: #161920;
+      border-radius: 2px 14px 14px 2px;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-left: none;
+      box-shadow:
+        inset 18px 0 28px -14px rgba(0, 0, 0, 0.75),
+        8px 14px 30px rgba(0, 0, 0, 0.5);
+    }
+
+    /* Back side of a leaf (Left-hand page when flipped) */
+    .sheet-back {
+      transform: rotateY(180deg);
+      background: #14171c;
+      border-radius: 14px 2px 2px 14px;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-right: none;
+      box-shadow:
+        inset -18px 0 28px -14px rgba(0, 0, 0, 0.75),
+        -8px 14px 30px rgba(0, 0, 0, 0.5);
+    }
+
+    /* Hardcover texture styling */
+    .hardcover-front {
+      background: radial-gradient(circle at 30% 25%, #232834 0%, #11141a 75%, #0a0c10 100%);
+      border: 1px solid rgba(245, 158, 11, 0.25);
+      box-shadow:
+        inset 14px 0 22px rgba(0, 0, 0, 0.8),
+        inset 2px 0 0 rgba(255, 255, 255, 0.08),
+        14px 20px 45px rgba(0, 0, 0, 0.75);
+    }
+
+    .hardcover-back {
+      background: radial-gradient(circle at 70% 75%, #202530 0%, #101318 80%);
+      border: 1px solid rgba(245, 158, 11, 0.2);
+    }
+
+    /* Mobile Book Adjustment: Single Page View on Narrow Screens */
+    @media (max-width: 700px) {
+      .book-scene {
+        height: 460px;
+      }
+      .book-wrapper.closed-front,
+      .book-wrapper.closed-back,
+      .book-wrapper.open-spread {
+        transform: translateX(0);
+      }
+      .book-sheet {
+        width: 100%;
+        left: 0;
+        right: 0;
+      }
+      .sheet-front, .sheet-back {
+        border-radius: 14px;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+      }
+    }
+
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar {
+      width: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0d0f12;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #272c36;
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #383f4d;
+    }
+  </style>
+</head>
+<body class="bg-void text-gray-100 antialiased selection:bg-amber-500/30 selection:text-amber-200">
+
+  <!-- =========================================================================
+       FIXED TOP NAVIGATION HEADER (Pages + Global Upload)
+       ========================================================================= -->
+  <header class="fixed top-0 inset-x-0 z-50 glass-nav">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      
+      <!-- Brand Logo -->
+      <button onclick="switchPage('home')" class="flex items-center gap-2.5 text-left group focus:outline-none shrink-0">
+        <div class="w-9 h-9 rounded-xl overflow-hidden bg-white flex items-center justify-center shadow-lg shadow-amber-500/20 group-hover:scale-105 transition-transform">
+          <img src="logo.jfif" alt="NS Compiler Studio logo" class="w-full h-full object-contain" />
+        </div>
+        <div class="hidden sm:block">
+          <span class="font-serif text-lg font-semibold tracking-tight text-white block leading-none">NS <span class="text-amber-400">Compiler Studio</span></span>
+          <span id="header-photo-count" class="text-[10px] uppercase tracking-widest text-gray-400">7 / 50 Frames</span>
+        </div>
+      </button>
+
+      <!-- 3 Page Navigation Tabs -->
+      <nav aria-label="Main Navigation" class="flex items-center bg-[#14171c] p-1 rounded-xl border border-white/10 shadow-inner">
+        <button onclick="switchPage('home')" id="nav-home" class="nav-tab flex items-center gap-1.5 px-2.5 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all bg-amber-500 text-zinc-950 shadow">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+          <span>Home</span>
+        </button>
+        <button onclick="switchPage('frames')" id="nav-frames" class="nav-tab flex items-center gap-1.5 px-2.5 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-gray-300 hover:text-white">
+          <i data-lucide="frame" class="w-3.5 h-3.5"></i>
+          <span>Gallery Frames</span>
+        </button>
+        <button onclick="switchPage('album')" id="nav-album" class="nav-tab flex items-center gap-1.5 px-2.5 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-gray-300 hover:text-white">
+          <i data-lucide="book-open" class="w-3.5 h-3.5"></i>
+          <span>Flip Album</span>
+        </button>
+        <a href="bespoke-album.html" aria-label="Open Bespoke Album" title="Open Bespoke Album" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-gray-300 hover:text-white transition-all">
+          <i data-lucide="book-image" class="w-3.5 h-3.5"></i>
+          <span class="hidden lg:inline">Bespoke Album</span>
+        </a>
+      </nav>
+
+      <!-- Global Upload (Up to 50 Photos), Entire Trip Exports & Studio -->
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <input type="file" id="globalUploadInput" accept="image/*" multiple class="hidden" onchange="handleGlobalUpload(event, false)" />
+        <input type="file" id="appendUploadInput" accept="image/*" multiple class="hidden" onchange="handleGlobalUpload(event, true)" />
+        <input type="file" id="textFileInput" accept=".txt,.json,.md" class="hidden" onchange="handleTextFileUpload(event)" />
+
+        <button onclick="downloadEntireTripPDF()" class="hidden xl:flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-xs font-medium text-gray-200 transition-all active:scale-95 cursor-pointer" title="Download Complete Trip Photo Book PDF">
+          <i data-lucide="book-down" class="w-3.5 h-3.5 text-amber-400"></i>
+          <span>Trip PDF</span>
+        </button>
+
+        <button onclick="exportEntireTripVideo()" class="hidden xl:flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-xs font-medium text-gray-200 transition-all active:scale-95 cursor-pointer" title="Export Entire Trip Cinematic Movie">
+          <i data-lucide="clapperboard" class="w-3.5 h-3.5 text-amber-400"></i>
+          <span>Trip Video</span>
+        </button>
+
+        <button onclick="openStudioModal()" class="flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-xs sm:text-sm font-medium text-amber-300 transition-all active:scale-95 cursor-pointer" title="Manage Up to 50 Photos & Bulk Story Text">
+          <i data-lucide="sliders-horizontal" class="w-4 h-4 text-amber-400"></i>
+          <span class="hidden md:inline">Manage (<span id="studio-btn-count">7</span>/50)</span>
+        </button>
+
+        <button onclick="document.getElementById('globalUploadInput').click()" class="flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-xs sm:text-sm font-semibold text-zinc-950 transition-all active:scale-95 shadow-lg shadow-amber-500/20 cursor-pointer" title="Upload up to 50 photos at once">
+          <i data-lucide="upload" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">Upload Photos</span>
+        </button>
+      </div>
+
+    </div>
+  </header>
+
+  <!-- Global Entire Trip Export Progress Modal -->
+  <div id="trip-export-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+    <div class="bg-[#14171c] border border-white/15 rounded-2xl w-full max-w-md p-6 shadow-2xl space-y-5">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center shrink-0">
+          <i id="trip-export-icon" data-lucide="film" class="w-5 h-5 text-amber-400 animate-pulse"></i>
+        </div>
+        <div>
+          <h3 id="trip-export-title" class="font-serif text-lg font-semibold text-white">Exporting Entire Trip...</h3>
+          <p id="trip-export-subtitle" class="text-xs text-gray-400">Preparing frames and transitions</p>
+        </div>
+      </div>
+
+      <div class="space-y-2">
+        <div class="flex justify-between text-xs font-mono">
+          <span id="trip-export-step" class="text-amber-300">Initializing...</span>
+          <span id="trip-export-pct" class="text-gray-300">0%</span>
+        </div>
+        <div class="w-full h-2.5 bg-white/10 rounded-full overflow-hidden">
+          <div id="trip-export-bar" class="h-full bg-gradient-to-r from-amber-400 to-orange-500 w-0 transition-all duration-150"></div>
+        </div>
+      </div>
+
+      <div class="flex justify-end">
+        <button id="trip-export-cancel-btn" onclick="cancelTripExport()" class="px-4 py-2 rounded-xl bg-white/10 hover:bg-rose-500/20 border border-white/10 hover:border-rose-500/40 text-xs font-medium text-gray-200 hover:text-rose-300 transition-all cursor-pointer">
+          Cancel Export
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Floating Status / Export Toast -->
+  <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 -translate-y-3 transition-all duration-300">
+    <div class="glass-pill px-4 py-2.5 rounded-full shadow-2xl flex items-center gap-2.5 text-xs sm:text-sm font-medium text-amber-300 border-amber-500/30">
+      <i data-lucide="check-circle-2" class="w-4 h-4 text-amber-400 shrink-0"></i>
+      <span id="toastText">Ready</span>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       PAGE 1: HOME (15s Full-Screen Dot Pop Intro + Trip Upload Studio)
+       ========================================================================= -->
+  <section id="page-home" class="page-view">
+    <main class="home-stage" id="homeStage">
+      <div class="intro-stage" id="stage">
+        <canvas id="introCanvas" aria-label="Animated photo intro"></canvas>
+      </div>
+      <div class="vignette-layer" aria-hidden="true"></div>
+      <div class="hero-overlay" id="heroOverlay">
+        <div class="birthday-pill-wrap">
+          <span
+            id="intro-message"
+            class="birthday-label editable-intro-text"
+            contenteditable="false"
+            spellcheck="false"
+            title="Use Edit Intro Text to change this message"
+            onblur="updateIntroText('message', this.innerText)"
+            onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}"
+          >My Birthday Pic · 2026-10-08</span>
+        </div>
+        <div class="identity-block" id="identityBlock">
+          <h1
+            id="intro-title"
+            class="main-title editable-intro-text"
+            contenteditable="false"
+            spellcheck="false"
+            title="Use Edit Intro Text to change this title"
+            onblur="updateIntroText('title', this.innerText)"
+            onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}"
+          >N Satish Kumar</h1>
+          <p
+            id="intro-subtitle"
+            class="sub-title editable-intro-text"
+            contenteditable="false"
+            spellcheck="false"
+            title="Use Edit Intro Text to change this subtitle"
+            onblur="updateIntroText('subtitle', this.innerText)"
+            onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}"
+          >Freelancer · Web Developer</p>
+        </div>
+      </div>
+      <div class="status-badge" id="statusBadge">15.0s · Forming Image</div>
+      <a href="#home-upload" class="scroll-cue">
+        <span>Scroll down to explore</span>
+        <i data-lucide="arrow-down" class="w-4 h-4 text-amber-400"></i>
+      </a>
+
+      <div class="controls-bar">
+        <input type="file" id="homeIntroInput" accept="image/*" class="hidden" onchange="handleSingleIntroUpload(event)" />
+        <button type="button" id="intro-text-edit-button" aria-label="Edit intro message, title, and subtitle" aria-pressed="false" onclick="toggleIntroTextEdit()" class="glass-pill px-3.5 py-2 rounded-full text-xs sm:text-sm text-gray-200 hover:text-white hover:bg-white/10 transition-all flex items-center gap-1.5 shadow-lg cursor-pointer" title="Edit the intro message, title, and subtitle">
+          <i data-lucide="pencil" class="w-3.5 h-3.5 text-amber-400"></i>
+          <span id="intro-text-edit-label" class="hidden sm:inline">Edit Intro Text</span>
+        </button>
+        <details class="intro-adjust-control glass-pill rounded-full">
+          <summary class="px-3.5 py-2 rounded-full text-xs sm:text-sm text-gray-200 hover:text-white hover:bg-white/10 transition-all flex items-center gap-1.5" aria-label="Adjust intro image size" title="Adjust intro image size">
+            <i data-lucide="zoom-in" class="w-3.5 h-3.5 text-amber-400"></i>
+            <span class="hidden sm:inline">Adjust Image</span>
+          </summary>
+          <div class="intro-adjust-panel glass-pill rounded-xl p-3.5 shadow-xl">
+            <label for="intro-zoom" class="flex items-center justify-between gap-3 text-xs text-gray-200">
+              <span>Image size</span>
+              <span id="intro-zoom-value" class="font-mono text-amber-300">100%</span>
+            </label>
+            <input id="intro-zoom" type="range" min="0.6" max="1.5" step="0.05" value="1" oninput="previewIntroZoom(this.value)" onchange="setIntroZoom(this.value)" class="mt-3 w-full accent-amber-400 cursor-pointer" aria-label="Adjust intro image zoom" />
+            <p class="mt-2 text-[10px] leading-relaxed text-gray-400">100% fits the entire photo. Increase to zoom in, or decrease to show more space around it.</p>
+          </div>
+        </details>
+        <button type="button" onclick="document.getElementById('homeIntroInput').click()" class="glass-pill px-3.5 py-2 rounded-full text-xs sm:text-sm text-gray-200 hover:text-white hover:bg-white/10 transition-all flex items-center gap-1.5 shadow-lg cursor-pointer">
+          <i data-lucide="image-plus" class="w-3.5 h-3.5 text-amber-400"></i>
+          <span class="hidden sm:inline">Change Intro Photo</span>
+        </button>
+        <button class="glass-pill px-4 py-2 rounded-full text-xs sm:text-sm text-gray-100 hover:bg-white/15 transition-all flex items-center gap-1.5 shadow-lg cursor-pointer" id="replayBtn" type="button">
+          <i data-lucide="rotate-ccw" class="w-3.5 h-3.5 text-amber-400"></i>
+          <span class="hidden sm:inline">Replay (15s)</span>
+        </button>
+        <button type="button" id="intro-fullscreen-button" aria-label="View intro full screen" aria-pressed="false" onclick="toggleIntroFullscreen()" class="glass-pill px-3.5 py-2 rounded-full text-xs sm:text-sm text-gray-100 hover:bg-white/15 transition-all flex items-center gap-1.5 shadow-lg cursor-pointer" title="View intro full screen">
+          <i data-lucide="maximize" class="w-3.5 h-3.5 text-amber-400"></i>
+          <span id="intro-fullscreen-label" class="hidden sm:inline">Full Screen</span>
+        </button>
+      </div>
+    </main>
+
+    <div class="max-w-6xl mx-auto px-4 sm:px-8 py-12 sm:py-16">
+      <div class="max-w-3xl mx-auto museum-frame rounded-2xl p-6 sm:p-8 text-left space-y-4">
+        <div class="flex items-center justify-between">
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/25 text-amber-400 font-mono text-[11px] uppercase tracking-wider">
+            <i data-lucide="book-marked" class="w-3 h-3"></i> Trip Prologue • <span id="home-plate-badge">Plate 01</span>
+          </span>
+          <button onclick="document.getElementById('textFileInput').click()" class="text-xs text-gray-400 hover:text-amber-300 flex items-center gap-1 transition-colors cursor-pointer" title="Upload .txt or .json descriptions">
+            <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i>
+            <span>Import .txt</span>
+          </button>
+        </div>
+
+        <div class="text-xs font-mono uppercase tracking-widest text-amber-400/90">
+          <span
+            id="home-trip-title"
+            contenteditable="true"
+            spellcheck="false"
+            onblur="updateTripMeta('title', this.innerText)"
+            onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}"
+            class="hover:bg-white/5 px-1 -mx-1 rounded focus:outline-none focus:ring-1 focus:ring-amber-400 cursor-text"
+          >Autumn Expedition & Coastal Odyssey</span>
+        </div>
+
+        <h2
+          id="home-hero-title"
+          contenteditable="true"
+          spellcheck="false"
+          onblur="updatePhotoField(0, 'title', this.innerText)"
+          onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}"
+          title="Click to edit headline"
+          class="font-serif text-2xl sm:text-3xl font-semibold text-white leading-snug rounded px-1 -mx-1 hover:bg-white/5 focus:bg-white/10 focus:outline-none focus:ring-1 focus:ring-amber-400 cursor-text"
+        >Golden Hour Over Yosemite Valley</h2>
+
+        <p
+          id="home-hero-story"
+          contenteditable="true"
+          spellcheck="false"
+          onblur="updatePhotoField(0, 'story', this.innerText)"
+          title="Click to edit story text"
+          class="text-sm sm:text-base text-gray-300 leading-relaxed rounded p-1.5 -mx-1.5 hover:bg-white/5 focus:bg-white/10 focus:outline-none focus:ring-1 focus:ring-amber-400 cursor-text"
+        >Last rays of autumn sunlight spill across the granite monoliths, turning the valley mist into liquid gold before twilight settles over the Sierra peaks.</p>
+
+        <div class="pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
+          <button onclick="openStudioModal()" class="text-xs font-medium text-amber-400 hover:text-amber-300 flex items-center gap-1.5 cursor-pointer">
+            <i data-lucide="pen-square" class="w-3.5 h-3.5"></i>
+            <span>Manage All <span id="home-total-count">7</span> Photos</span>
+          </button>
+          <div class="flex items-center gap-3">
+            <button onclick="switchPage('album')" class="text-xs font-medium text-gray-300 hover:text-white flex items-center gap-1 cursor-pointer">
+              <span>Open 3D Book</span>
+              <i data-lucide="book-open" class="w-3.5 h-3.5 text-amber-400"></i>
+            </button>
+            <button onclick="switchPage('frames')" class="text-xs font-medium text-gray-300 hover:text-white flex items-center gap-1 cursor-pointer">
+              <span>Frames</span>
+              <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <section id="home-upload" class="max-w-5xl mx-auto scroll-mt-24 pt-14 sm:pt-20">
+        <div class="text-center mb-7">
+          <span class="text-xs font-mono uppercase tracking-[0.2em] text-amber-400">Your trip, your story</span>
+          <h2 class="mt-2 font-serif text-3xl sm:text-4xl font-semibold text-white">Build your collection</h2>
+          <p class="mt-3 text-sm text-gray-400">Add photos first, then bring each memory to life with your captions.</p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="museum-frame rounded-2xl p-6 sm:p-7 flex flex-col items-start">
+            <span class="w-11 h-11 rounded-xl bg-amber-500/15 border border-amber-500/25 flex items-center justify-center">
+              <i data-lucide="images" class="w-5 h-5 text-amber-400"></i>
+            </span>
+            <h3 class="mt-5 font-serif text-xl font-semibold text-white">1. Add your photos</h3>
+            <p class="mt-2 text-sm text-gray-400 leading-relaxed">Choose images to add to your trip. Your existing collection stays in place, up to 50 photos.</p>
+            <button onclick="document.getElementById('appendUploadInput').click()" class="mt-6 inline-flex items-center gap-2 rounded-xl bg-amber-500 hover:bg-amber-400 px-4 py-2.5 text-sm font-semibold text-zinc-950 transition-colors cursor-pointer">
+              <i data-lucide="image-plus" class="w-4 h-4"></i>
+              <span>Add Photos</span>
+            </button>
+          </div>
+
+          <div class="museum-frame rounded-2xl p-6 sm:p-7 flex flex-col items-start">
+            <span class="w-11 h-11 rounded-xl bg-amber-500/15 border border-amber-500/25 flex items-center justify-center">
+              <i data-lucide="file-text" class="w-5 h-5 text-amber-400"></i>
+            </span>
+            <h3 class="mt-5 font-serif text-xl font-semibold text-white">2. Add your stories</h3>
+            <p class="mt-2 text-sm text-gray-400 leading-relaxed">Import a .txt or .json caption file, or edit each photo's title and story in the trip studio.</p>
+            <div class="mt-6 flex flex-wrap items-center gap-2">
+              <button onclick="document.getElementById('textFileInput').click()" class="inline-flex items-center gap-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 px-4 py-2.5 text-sm font-medium text-white transition-colors cursor-pointer">
+                <i data-lucide="file-up" class="w-4 h-4 text-amber-400"></i>
+                <span>Import Text</span>
+              </button>
+              <button onclick="openStudioModal()" class="inline-flex items-center gap-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 px-4 py-2.5 text-sm font-medium text-gray-200 transition-colors cursor-pointer">
+                <i data-lucide="pen-square" class="w-4 h-4 text-amber-400"></i>
+                <span>Edit Stories</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-6 flex flex-wrap items-center justify-center gap-3 text-xs">
+          <button onclick="switchPage('frames')" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-gray-200 transition-colors cursor-pointer">
+            <i data-lucide="frame" class="w-4 h-4 text-amber-400"></i>
+            <span>Explore Gallery Frames</span>
+          </button>
+          <button onclick="switchPage('album')" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-gray-200 transition-colors cursor-pointer">
+            <i data-lucide="book-open" class="w-4 h-4 text-amber-400"></i>
+            <span>Open Flip Album</span>
+          </button>
+        </div>
+      </section>
+    </div>
+
+  </section>
+
+  <!-- =========================================================================
+       PAGE 2: GALLERY FRAMES (Single Scrolling Page with Frames + Pic & Trip Exports)
+       ========================================================================= -->
+  <section id="page-frames" class="page-view hidden min-h-screen pt-24 pb-24 px-4 sm:px-6">
+    <div class="max-w-5xl mx-auto">
+      
+      <!-- Editable Trip Header Banner -->
+      <div class="text-center mb-12 sm:mb-16">
+        <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-400 text-xs font-medium tracking-wider uppercase mb-3">
+          <i data-lucide="gallery-vertical" class="w-3.5 h-3.5"></i> Curated Trip Exhibition • <span id="frames-count-badge">7</span> / 50 Plates
+        </span>
+        <h1
+          id="frames-trip-title"
+          contenteditable="true"
+          spellcheck="false"
+          onblur="updateTripMeta('title', this.innerText)"
+          onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}"
+          title="Click to edit Trip Title"
+          class="font-serif text-3xl sm:text-5xl font-semibold text-white tracking-tight rounded-xl px-3 py-1 inline-block hover:bg-white/5 focus:bg-white/10 focus:outline-none focus:ring-1 focus:ring-amber-400 cursor-text"
+        >Autumn Expedition & Coastal Odyssey</h1>
+        <p
+          id="frames-trip-subtitle"
+          contenteditable="true"
+          spellcheck="false"
+          onblur="updateTripMeta('subtitle', this.innerText)"
+          onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}"
+          class="text-sm sm:text-base text-gray-400 mt-3 rounded-lg px-3 py-1 inline-block hover:bg-white/5 focus:bg-white/10 focus:outline-none focus:ring-1 focus:ring-amber-400 cursor-text"
+        >Seven Curated Plates • Archival Travel Monograph</p>
+        <!-- Action Bar: Add Photos, Bulk Text, Frame Sizing Mode, Entire Trip PDF & Entire Trip Video -->
+        <div class="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+          <button onclick="document.getElementById('appendUploadInput').click()" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-xs font-medium text-gray-200 transition-all cursor-pointer">
+            <i data-lucide="image-plus" class="w-3.5 h-3.5 text-amber-400"></i>
+            <span>Add More Photos (Max 50)</span>
+          </button>
+          <button onclick="openStudioModal()" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-xs font-medium text-gray-200 transition-all cursor-pointer">
+            <i data-lucide="file-text" class="w-3.5 h-3.5 text-amber-400"></i>
+            <span>Bulk Text & Reorder</span>
+          </button>
+          <div class="flex items-center gap-1.5 bg-white/5 px-3 py-2 rounded-xl border border-white/10 text-xs text-gray-200">
+            <i data-lucide="maximize-2" class="w-3.5 h-3.5 text-amber-400"></i>
+            <select id="frame-fit-mode-select" onchange="setFrameFitMode(this.value)" class="bg-transparent text-xs text-gray-200 focus:outline-none cursor-pointer" title="Frame sizing mode">
+              <option value="auto" class="bg-zinc-900">Frame: Auto Photo Ratio</option>
+              <option value="exact" class="bg-zinc-900">Frame: Exact Pixel Ratio Lock</option>
+            </select>
+          </div>
+          <button onclick="downloadEntireTripPDF()" class="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-xs font-semibold text-amber-300 transition-all cursor-pointer">
+            <i data-lucide="book-down" class="w-4 h-4"></i>
+            <span>Entire Trip PDF</span>
+          </button>
+          <button onclick="exportEntireTripVideo()" class="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-xs font-semibold text-zinc-950 transition-all shadow-lg shadow-amber-500/20 cursor-pointer">
+            <i data-lucide="clapperboard" class="w-4 h-4"></i>
+            <span>Entire Trip Video</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Vertical Stack of Framed Cards (Up to 50) -->
+      <div id="frames-scroll-container" class="space-y-16 sm:space-y-24">
+        <!-- Injected dynamically via JS -->
+      </div>
+
+    </div>
+  </section>
+
+  <!-- =========================================================================
+       PAGE 3: LUXURY 3D FLIP ALBUM (8+ Rich Book Features, Up to 50 Photos)
+       ========================================================================= -->
+  <section id="page-album" class="page-view hidden min-h-screen pt-20 pb-12 px-3 sm:px-6 flex flex-col items-center justify-between">
+    
+    <!-- Top Book Studio Toolbar (8 Features Controls) -->
+    <div class="w-full max-w-6xl mx-auto mb-3 glass-pill rounded-2xl p-2.5 sm:px-4 flex flex-wrap items-center justify-between gap-2.5 z-30">
+      
+      <!-- Feature 3 & 4: Frame Style & Paper Theme Selectors -->
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="flex items-center gap-1.5 bg-black/40 px-2.5 py-1.5 rounded-xl border border-white/10">
+          <i data-lucide="layout-template" class="w-3.5 h-3.5 text-amber-400"></i>
+          <select id="book-layout-select" onchange="setBookLayout(this.value)" class="bg-transparent text-xs text-gray-200 focus:outline-none cursor-pointer">
+            <option value="classic" class="bg-zinc-900">Style: Archival Mat</option>
+            <option value="polaroid" class="bg-zinc-900">Style: Polaroid Instant</option>
+            <option value="magazine" class="bg-zinc-900">Style: Full-Bleed Magazine</option>
+            <option value="postcard" class="bg-zinc-900">Style: Travel Postcard</option>
+            <option value="editorial" class="bg-zinc-900">Style: Split Editorial</option>
+          </select>
+        </div>
+
+        <div class="flex items-center gap-1.5 bg-black/40 px-2.5 py-1.5 rounded-xl border border-white/10">
+          <i data-lucide="palette" class="w-3.5 h-3.5 text-amber-400"></i>
+          <select id="book-theme-select" onchange="setBookTheme(this.value)" class="bg-transparent text-xs text-gray-200 focus:outline-none cursor-pointer">
+            <option value="midnight" class="bg-zinc-900">Paper: Midnight Velvet</option>
+            <option value="cream" class="bg-zinc-900">Paper: Warm Cream Linen</option>
+            <option value="gallery" class="bg-zinc-900">Paper: Crisp Gallery White</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Feature 5, 6, 7, 8: TOC Drawer, Bookmarks Filter, Auto-Flip, Sound, Loupe & Trip Export -->
+      <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <button onclick="toggleBookDrawer('toc')" id="btn-book-toc" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-xs text-gray-200 transition-all cursor-pointer" title="Table of Contents (Jump to any of 50 photos)">
+          <i data-lucide="list" class="w-3.5 h-3.5 text-amber-400"></i>
+          <span class="hidden sm:inline">Chapters</span>
+        </button>
+
+        <button onclick="toggleBookDrawer('bookmarks')" id="btn-book-bookmarks" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-xs text-gray-200 transition-all cursor-pointer" title="View Bookmarked Memories">
+          <i data-lucide="bookmark" class="w-3.5 h-3.5 text-amber-400"></i>
+          <span id="bookmark-count-badge" class="font-mono text-[11px]">0</span>
+        </button>
+
+        <button onclick="toggleAutoFlip()" id="btn-auto-flip" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-xs text-gray-200 transition-all cursor-pointer" title="Auto-Flip Slideshow">
+          <i data-lucide="play" class="w-3.5 h-3.5 text-amber-400"></i>
+          <span class="hidden md:inline">Auto-Flip</span>
+        </button>
+
+        <button onclick="togglePageSound()" id="btn-page-sound" class="p-1.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 transition-all cursor-pointer" title="Toggle Page Turn Sound Effect">
+          <i data-lucide="volume-2" class="w-3.5 h-3.5"></i>
+        </button>
+
+        <button onclick="openCurrentSpreadLoupe()" class="p-1.5 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-gray-200 transition-all cursor-pointer" title="Zoom / Loupe Inspection">
+          <i data-lucide="zoom-in" class="w-3.5 h-3.5 text-amber-400"></i>
+        </button>
+
+        <button onclick="downloadEntireTripPDF()" class="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-xs font-semibold text-zinc-950 transition-all cursor-pointer" title="Download Entire Trip PDF">
+          <i data-lucide="book-down" class="w-3.5 h-3.5"></i>
+          <span class="hidden lg:inline">Trip PDF</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Collapsible Chapters / Bookmarks Drawer -->
+    <div id="book-drawer" class="hidden w-full max-w-6xl mx-auto mb-3 bg-[#14171c] border border-white/15 rounded-2xl p-3.5 shadow-2xl z-30">
+      <div class="flex items-center justify-between mb-2.5">
+        <span id="book-drawer-title" class="text-xs font-mono uppercase tracking-wider text-amber-400">Table of Contents (Click to Jump)</span>
+        <button onclick="closeBookDrawer()" class="text-xs text-gray-400 hover:text-white flex items-center gap-1 cursor-pointer">
+          <span>Close</span>
+          <i data-lucide="x" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
+      <div id="book-drawer-grid" class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-2 max-h-44 overflow-y-auto pr-1">
+        <!-- Thumbnails injected via JS -->
+      </div>
+    </div>
+
+    <!-- 3D Book Stage (Supports Touch Swipe + Click + Keyboard) -->
+    <div class="book-scene my-auto flex items-center justify-center" id="book-scene">
+      <div id="book-wrapper" class="book-wrapper closed-front">
+        <!-- Dynamic 3D Sheets Injected Here -->
+      </div>
+    </div>
+
+    <!-- Bottom Flip Controls & Interactive Page Jump Scrubber -->
+    <div class="w-full max-w-3xl mx-auto mt-4 glass-pill px-4 py-2.5 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-3">
+      <div class="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-start">
+        <button onclick="flipPrev()" id="btn-flip-prev" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-35 text-xs font-medium text-white transition-all cursor-pointer">
+          <i data-lucide="chevron-left" class="w-4 h-4 text-amber-400"></i>
+          <span>Prev Page</span>
+        </button>
+
+        <div class="text-center px-2">
+          <span id="album-spread-label" class="text-xs font-medium text-gray-200 block">Front Cover</span>
+          <span class="text-[10px] text-gray-400 hidden sm:inline">Click page edge, swipe, or use ← / → keys</span>
+        </div>
+
+        <button onclick="flipNext()" id="btn-flip-next" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-35 text-xs font-semibold text-zinc-950 transition-all cursor-pointer">
+          <span>Next Page</span>
+          <i data-lucide="chevron-right" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Page Jump Range Slider for up to 50 Photos -->
+      <div class="flex items-center gap-2.5 w-full sm:w-56">
+        <span class="text-[10px] font-mono text-gray-400">Jump</span>
+        <input type="range" id="album-jump-slider" min="0" max="5" value="0" oninput="jumpToSheet(parseInt(this.value, 10))" class="w-full accent-amber-400 cursor-pointer h-1.5 bg-white/15 rounded-lg" />
+        <span id="album-sheet-counter" class="text-[11px] font-mono text-amber-400 shrink-0">0/5</span>
+      </div>
+    </div>
+
+  </section>
+
+  <!-- =========================================================================
+       ZOOM / LOUPE HIGH-RES INSPECTION MODAL (Book Feature 7)
+       ========================================================================= -->
+  <div id="loupe-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/90 backdrop-blur-lg" onclick="closeLoupeModal()">
+    <div class="max-w-5xl w-full bg-[#14171c] border border-white/15 rounded-2xl overflow-hidden shadow-2xl grid grid-cols-1 lg:grid-cols-12" onclick="event.stopPropagation()">
+      <div class="lg:col-span-8 bg-black flex items-center justify-center p-3 max-h-[75vh]">
+        <img id="loupe-img" src="" alt="" class="max-h-[70vh] w-auto object-contain rounded-lg" />
+      </div>
+      <div class="lg:col-span-4 p-6 flex flex-col justify-between space-y-4">
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <span id="loupe-plate" class="text-xs font-mono text-amber-400 uppercase">PLATE 01</span>
+            <button onclick="closeLoupeModal()" class="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/10 cursor-pointer">
+              <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+          </div>
+          <h3 id="loupe-title" class="font-serif text-2xl font-semibold text-white"></h3>
+          <p id="loupe-subtitle" class="text-xs font-mono text-gray-400"></p>
+          <p id="loupe-story" class="text-sm text-gray-300 leading-relaxed pt-2 border-t border-white/10"></p>
+        </div>
+        <div class="flex items-center gap-2 pt-3 border-t border-white/10">
+          <button id="loupe-pdf-btn" class="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-medium text-white cursor-pointer">
+            <i data-lucide="file-down" class="w-3.5 h-3.5 text-amber-400"></i>
+            <span>Pic PDF</span>
+          </button>
+          <button id="loupe-vid-btn" class="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-xs font-semibold text-zinc-950 cursor-pointer">
+            <i data-lucide="video" class="w-3.5 h-3.5"></i>
+            <span>Pic Video</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       PHOTOS & TEXT STUDIO MODAL (Manage Up to 50 Photos, Reorder, Delete & Bulk Text)
+       ========================================================================= -->
+  <div id="studio-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+    <div class="bg-[#14171c] border border-white/15 rounded-2xl w-full max-w-5xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      
+      <!-- Modal Header -->
+      <div class="px-5 py-4 border-b border-white/10 flex flex-wrap items-center justify-between gap-3 bg-[#181c23]">
+        <div>
+          <h2 class="font-serif text-xl font-semibold text-white">NS Compiler Studio — Up to 50 Photos & Stories (<span id="modal-count-label">7</span> / 50)</h2>
+          <p class="text-xs text-gray-400">Upload up to 50 photos, reorder or remove frames, or import a <code class="text-amber-300">.txt</code> / <code class="text-amber-300">.json</code> caption script.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="document.getElementById('appendUploadInput').click()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-xs font-medium text-white cursor-pointer">
+            <i data-lucide="plus" class="w-3.5 h-3.5 text-amber-400"></i>
+            <span>Add Photos</span>
+          </button>
+          <button onclick="document.getElementById('textFileInput').click()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-xs font-medium text-amber-300 cursor-pointer">
+            <i data-lucide="file-up" class="w-3.5 h-3.5"></i>
+            <span>Import .txt / .json</span>
+          </button>
+          <button onclick="downloadSampleTextTemplate()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-xs font-medium text-gray-300 cursor-pointer" title="Download a sample .txt template for all your photos">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            <span class="hidden sm:inline">Template .txt</span>
+          </button>
+          <button onclick="closeStudioModal()" class="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/10 cursor-pointer">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Trip Metadata Bar inside Modal -->
+      <div class="px-5 py-3 bg-[#101318] border-b border-white/10 grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-[10px] uppercase tracking-wider text-amber-400 mb-1">Entire Trip Title (Used on Book Cover, PDF & Trip Video)</label>
+          <input type="text" id="studio-trip-title" oninput="updateTripMeta('title', this.value)" class="w-full px-3 py-1.5 rounded-lg bg-[#14171c] border border-white/10 text-sm text-white focus:outline-none focus:border-amber-400" />
+        </div>
+        <div>
+          <label class="block text-[10px] uppercase tracking-wider text-amber-400 mb-1">Trip Subtitle / Date Range</label>
+          <input type="text" id="studio-trip-subtitle" oninput="updateTripMeta('subtitle', this.value)" class="w-full px-3 py-1.5 rounded-lg bg-[#14171c] border border-white/10 text-sm text-gray-200 focus:outline-none focus:border-amber-400" />
+        </div>
+      </div>
+
+      <!-- Modal Body: Up to 50 Editable Cards -->
+      <div id="studio-list" class="p-5 overflow-y-auto space-y-3 flex-1">
+        <!-- Injected via JS -->
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="px-5 py-3.5 border-t border-white/10 bg-[#181c23] flex flex-wrap items-center justify-between gap-2">
+        <button onclick="resetAllDefaults()" class="text-xs text-gray-400 hover:text-rose-400 transition-colors cursor-pointer">Reset to Default 7 Samples</button>
+        <button onclick="closeStudioModal()" class="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-xs sm:text-sm font-semibold text-zinc-950 transition-all cursor-pointer">
+          Save & Apply All
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * 1. SHARED APPLICATION STATE (UP TO 50 PHOTOS + TRIP METADATA + BOOK STATE)
+     * =========================================================================
+     */
+    const MAX_PHOTOS = 50;
+    const STORAGE_KEY = 'dotpop_trip_studio_v1';
+
+    const defaultTripMeta = {
+      title: "Autumn Expedition & Coastal Odyssey",
+      subtitle: "Seven Curated Plates • Archival Travel Monograph"
+    };
+
+    const defaultIntroText = {
+      message: "My Birthday Pic · 2026-10-08",
+      title: "N Satish Kumar",
+      subtitle: "Freelancer · Web Developer"
+    };
+
+    const defaultIntroZoom = 1;
+
+    const defaultPhotos = [
+      {
+        id: 1,
+        url: "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1400&q=85",
+        title: "Golden Hour Over Yosemite Valley",
+        subtitle: "Plate 01 — Sierra Nevada Highlands",
+        story: "Last rays of autumn sunlight spill across the granite monoliths, turning the valley mist into liquid gold before twilight settles over the Sierra peaks.",
+        date: "Day 01",
+        bookmarked: true,
+        naturalWidth: 1400,
+        naturalHeight: 933,
+        aspectRatio: 1400 / 933
+      },
+      {
+        id: 2,
+        url: "https://images.unsplash.com/photo-1469474968028-56623f02e42e?auto=format&fit=crop&w=1400&q=85",
+        title: "Sunbeams Through the Misty Pines",
+        subtitle: "Plate 02 — Morning Light Study",
+        story: "Dawn pierces the dense evergreen canopy in diagonal shafts of warm amber, awakening the quiet forest floor after a cool mountain rain.",
+        date: "Day 02",
+        bookmarked: false,
+        naturalWidth: 1400,
+        naturalHeight: 933,
+        aspectRatio: 1400 / 933
+      },
+      {
+        id: 3,
+        url: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1400&q=85",
+        title: "Quiet Twilight Along the Pacific Coast",
+        subtitle: "Plate 03 — Horizon & Tide",
+        story: "Soft pastel waves fold onto wet sand as the horizon blurs between sea and sky, capturing a fleeting moment of coastal stillness.",
+        date: "Day 03",
+        bookmarked: true,
+        naturalWidth: 1400,
+        naturalHeight: 933,
+        aspectRatio: 1400 / 933
+      },
+      {
+        id: 4,
+        url: "https://images.unsplash.com/photo-1519681393784-d120267933ba?auto=format&fit=crop&w=1400&q=85",
+        title: "Starlight Above the Midnight Peaks",
+        subtitle: "Plate 04 — Nocturne Series",
+        story: "Beneath a crystal-clear winter sky, thousands of stars wheel silently above snow-dusted ridges far from city lights.",
+        date: "Day 04",
+        bookmarked: false,
+        naturalWidth: 1400,
+        naturalHeight: 933,
+        aspectRatio: 1400 / 933
+      },
+      {
+        id: 5,
+        url: "https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?auto=format&fit=crop&w=1400&q=85",
+        title: "Morning Fog Drifting Over Emerald Hills",
+        subtitle: "Plate 05 — Silent Valley",
+        story: "Silver ribbons of low cloud weave between rolling green hills at sunrise, revealing small islands of pine bathed in early light.",
+        date: "Day 05",
+        bookmarked: false,
+        naturalWidth: 1400,
+        naturalHeight: 933,
+        aspectRatio: 1400 / 933
+      },
+      {
+        id: 6,
+        url: "https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=1400&q=85",
+        title: "Reflections on a Glass-Calm Alpine Lake",
+        subtitle: "Plate 06 — Symmetry in Nature",
+        story: "Without a breath of wind to disturb the surface, the glacial lake mirrors every jagged summit and drifting cloud in crisp symmetry.",
+        date: "Day 06",
+        bookmarked: false,
+        naturalWidth: 1400,
+        naturalHeight: 933,
+        aspectRatio: 1400 / 933
+      },
+      {
+        id: 7,
+        url: "https://images.unsplash.com/photo-1493246507139-91e8fad9978e?auto=format&fit=crop&w=1400&q=85",
+        title: "Autumn Dusk in the Northern Highlands",
+        subtitle: "Plate 07 — Final Light",
+        story: "Crimson heather and golden birch line the winding river bend as dusk deepens into violet across the northern ridge.",
+        date: "Day 07",
+        bookmarked: false,
+        naturalWidth: 1400,
+        naturalHeight: 933,
+        aspectRatio: 1400 / 933
+      }
+    ];
+
+    function normalizePhotoDimensions(item, idx = 0) {
+      const nw = Number(item.naturalWidth) > 0 ? Number(item.naturalWidth) : 1400;
+      const nh = Number(item.naturalHeight) > 0 ? Number(item.naturalHeight) : 933;
+      const ar = Number(item.aspectRatio) > 0 ? Number(item.aspectRatio) : (nw / nh);
+      return {
+        ...item,
+        naturalWidth: nw,
+        naturalHeight: nh,
+        aspectRatio: ar,
+        id: item.id || (Date.now() + idx)
+      };
+    }
+
+    function measureAndSyncPhoto(idx, imgEl) {
+      if (!imgEl || !imgEl.naturalWidth || !imgEl.naturalHeight || !photos[idx]) return;
+      const nw = imgEl.naturalWidth;
+      const nh = imgEl.naturalHeight;
+      const ar = nw / nh;
+      const changed = Math.abs((photos[idx].aspectRatio || 0) - ar) > 0.005 || photos[idx].naturalWidth !== nw || photos[idx].naturalHeight !== nh;
+      photos[idx].naturalWidth = nw;
+      photos[idx].naturalHeight = nh;
+      photos[idx].aspectRatio = ar;
+
+      const ratioVal = frameFitMode === 'exact' ? `${nw} / ${nh}` : `${ar.toFixed(6)}`;
+      const frameBox = document.getElementById(`frame-aspect-box-${idx}`);
+      if (frameBox) {
+        frameBox.style.setProperty('--photo-ratio', ratioVal);
+      }
+      const metaEl = document.getElementById(`frame-dims-label-${idx}`);
+      if (metaEl) {
+        metaEl.textContent = `${nw}×${nh}px • ${ar.toFixed(2)}:1`;
+      }
+      if (changed) {
+        persistState();
+      }
+    }
+
+    function setFrameFitMode(mode) {
+      frameFitMode = mode === 'exact' ? 'exact' : 'auto';
+      renderGalleryFrames();
+      renderFlipAlbum();
+      lucide.createIcons();
+      showToast(frameFitMode === 'exact' ? "Frame mode: Exact Pixel Ratio Lock" : "Frame mode: Auto Photo Ratio");
+    }
+
+    function loadSavedState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.photos) && parsed.photos.length > 0) {
+            const savedIntroText = parsed.introText && typeof parsed.introText === 'object'
+              ? parsed.introText
+              : {};
+            return {
+              tripMeta: parsed.tripMeta || { ...defaultTripMeta },
+              introText: {
+                message: typeof savedIntroText.message === 'string'
+                  && savedIntroText.message !== 'My Birthday Pics · 08-10-2004'
+                  && savedIntroText.message !== '2026-10-08'
+                  ? savedIntroText.message
+                  : defaultIntroText.message,
+                title: typeof savedIntroText.title === 'string' ? savedIntroText.title : defaultIntroText.title,
+                subtitle: typeof savedIntroText.subtitle === 'string' ? savedIntroText.subtitle : defaultIntroText.subtitle
+              },
+              introZoom: typeof parsed.introZoom === 'number' && Number.isFinite(parsed.introZoom)
+                ? Math.max(0.6, Math.min(1.5, parsed.introZoom))
+                : defaultIntroZoom,
+              photos: parsed.photos.slice(0, MAX_PHOTOS).map((p, i) => normalizePhotoDimensions(p, i))
+            };
+          }
+        }
+      } catch (e) {}
+      return {
+        tripMeta: { ...defaultTripMeta },
+        introText: { ...defaultIntroText },
+        introZoom: defaultIntroZoom,
+        photos: JSON.parse(JSON.stringify(defaultPhotos)).map((p, i) => normalizePhotoDimensions(p, i))
+      };
+    }
+
+    const initialState = loadSavedState();
+    let tripMeta = initialState.tripMeta;
+    let introText = initialState.introText;
+    let introZoom = initialState.introZoom;
+    let photos = initialState.photos;
+    let activePage = 'home';
+    let frameFitMode = 'auto'; // 'auto' | 'exact'
+    let introImagePinned = false;
+    let introTextEditEnabled = false;
+    let activeExportIndex = null;
+    let tripExportCancelled = false;
+
+    // 3D Flip Book State (Dynamic sheet count based on up to 50 photos!)
+    // Sheet 0: Front = Cover | Back = Photo 0
+    // Sheet k (1..N): Front = Photo (2k-1) | Back = Photo (2k) or Colophon
+    // Last Sheet: Front = Colophon (if even photo count) | Back = Back Cover
+    let currentFlippedCount = 0;
+    let bookLayout = 'classic'; // 'classic' | 'polaroid' | 'magazine' | 'postcard' | 'editorial'
+    let bookTheme = 'midnight'; // 'midnight' | 'cream' | 'gallery'
+    let autoFlipTimer = null;
+    let pageSoundEnabled = true;
+    let activeDrawerMode = null;
+
+    function getTotalSheets() {
+      // Photo 0 is on back of sheet 0; remaining (photos.length - 1) photos pair up 2 per sheet, plus 1 back cover sheet
+      return Math.floor(photos.length / 2) + 2;
+    }
+
+    function persistState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ tripMeta, introText, introZoom, photos }));
+      } catch (e) {
+        // Ignore storage quota if many high-res local blob URLs are loaded
+      }
+      updateAllCountBadges();
+    }
+
+    function updateAllCountBadges() {
+      const count = photos.length;
+      const headerCount = document.getElementById('header-photo-count');
+      const studioBtnCount = document.getElementById('studio-btn-count');
+      const homeTotalCount = document.getElementById('home-total-count');
+      const framesBadge = document.getElementById('frames-count-badge');
+      const modalCount = document.getElementById('modal-count-label');
+      const bookmarkBadge = document.getElementById('bookmark-count-badge');
+
+      if (headerCount) headerCount.textContent = `${count} / ${MAX_PHOTOS} Frames`;
+      if (studioBtnCount) studioBtnCount.textContent = count;
+      if (homeTotalCount) homeTotalCount.textContent = count;
+      if (framesBadge) framesBadge.textContent = count;
+      if (modalCount) modalCount.textContent = count;
+      if (bookmarkBadge) bookmarkBadge.textContent = photos.filter(p => p.bookmarked).length;
+    }
+
+    function syncIntroTextUI() {
+      const message = document.getElementById('intro-message');
+      const title = document.getElementById('intro-title');
+      const subtitle = document.getElementById('intro-subtitle');
+      if (message) message.innerText = introText.message;
+      if (title) title.innerText = introText.title;
+      if (subtitle) subtitle.innerText = introText.subtitle;
+    }
+
+    function syncIntroZoomUI() {
+      const slider = document.getElementById('intro-zoom');
+      const value = document.getElementById('intro-zoom-value');
+      if (slider) slider.value = String(introZoom);
+      if (value) value.textContent = `${Math.round(introZoom * 100)}%`;
+    }
+
+    function previewIntroZoom(value) {
+      const zoomValue = document.getElementById('intro-zoom-value');
+      if (zoomValue) zoomValue.textContent = `${Math.round(Number(value) * 100)}%`;
+    }
+
+    function setIntroZoom(value) {
+      const selectedZoom = Number(value);
+      if (!Number.isFinite(selectedZoom)) {
+        showToast('Choose a valid image size.');
+        syncIntroZoomUI();
+        return;
+      }
+
+      introZoom = Math.max(0.6, Math.min(1.5, selectedZoom));
+      syncIntroZoomUI();
+      persistState();
+      if (activePage === 'home' && introImg.complete && introImg.naturalWidth) {
+        startIntro();
+      }
+      showToast(`Intro image size: ${Math.round(introZoom * 100)}%`);
+    }
+
+    function syncIntroFullscreenUI() {
+      const stage = document.getElementById('homeStage');
+      const button = document.getElementById('intro-fullscreen-button');
+      const label = document.getElementById('intro-fullscreen-label');
+      const icon = button && button.querySelector('[data-lucide]');
+      const isFullscreen = !!stage && document.fullscreenElement === stage;
+
+      if (button) {
+        button.setAttribute('aria-pressed', String(isFullscreen));
+        button.setAttribute('aria-label', isFullscreen ? 'Exit intro full screen' : 'View intro full screen');
+        button.title = isFullscreen ? 'Exit full screen' : 'View intro full screen';
+      }
+      if (label) label.textContent = isFullscreen ? 'Exit Full Screen' : 'Full Screen';
+      if (icon) icon.setAttribute('data-lucide', isFullscreen ? 'minimize' : 'maximize');
+      if (icon && window.lucide) lucide.createIcons();
+    }
+
+    async function toggleIntroFullscreen() {
+      const stage = document.getElementById('homeStage');
+      if (!stage) return;
+      if (document.fullscreenElement && document.fullscreenElement !== stage) {
+        showToast('Exit the current full-screen view before opening the intro.');
+        return;
+      }
+      if (!document.fullscreenElement && typeof stage.requestFullscreen !== 'function') {
+        showToast('Full-screen display is not supported by this browser.');
+        return;
+      }
+
+      try {
+        if (document.fullscreenElement === stage) {
+          await document.exitFullscreen();
+        } else {
+          await stage.requestFullscreen();
+        }
+      } catch (error) {
+        console.error('Unable to change intro full-screen mode.', error);
+        showToast('Unable to change full-screen mode. Check browser permissions.');
+      }
+    }
+
+    document.addEventListener('fullscreenchange', syncIntroFullscreenUI);
+
+    function updateIntroText(field, value) {
+      if (!Object.prototype.hasOwnProperty.call(introText, field)) return;
+      introText[field] = String(value).trim();
+      persistState();
+    }
+
+    function toggleIntroTextEdit() {
+      introTextEditEnabled = !introTextEditEnabled;
+      const overlay = document.getElementById('heroOverlay');
+      const button = document.getElementById('intro-text-edit-button');
+      const label = document.getElementById('intro-text-edit-label');
+      const fields = [
+        ['message', document.getElementById('intro-message')],
+        ['title', document.getElementById('intro-title')],
+        ['subtitle', document.getElementById('intro-subtitle')]
+      ];
+
+      fields.forEach(([field, element]) => {
+        if (!element) return;
+        if (!introTextEditEnabled) introText[field] = element.innerText.trim();
+        element.contentEditable = String(introTextEditEnabled);
+      });
+
+      if (overlay) overlay.classList.toggle('editing', introTextEditEnabled);
+      if (button) {
+        button.setAttribute('aria-pressed', String(introTextEditEnabled));
+        button.setAttribute('aria-label', introTextEditEnabled ? 'Finish editing intro text' : 'Edit intro message, title, and subtitle');
+      }
+      if (label) label.textContent = introTextEditEnabled ? 'Done' : 'Edit Intro Text';
+
+      if (introTextEditEnabled) {
+        showToast('Click the intro message, title, or subtitle to edit.');
+      } else {
+        persistState();
+        showToast('Intro text saved.');
+      }
+    }
+
+    function syncTripMetaUI() {
+      const homeTrip = document.getElementById('home-trip-title');
+      const framesTripTitle = document.getElementById('frames-trip-title');
+      const framesTripSub = document.getElementById('frames-trip-subtitle');
+      const studioTitle = document.getElementById('studio-trip-title');
+      const studioSub = document.getElementById('studio-trip-subtitle');
+
+      if (homeTrip) homeTrip.innerText = tripMeta.title;
+      if (framesTripTitle) framesTripTitle.innerText = tripMeta.title;
+      if (framesTripSub) framesTripSub.innerText = tripMeta.subtitle;
+      if (studioTitle) studioTitle.value = tripMeta.title;
+      if (studioSub) studioSub.value = tripMeta.subtitle;
+    }
+
+    function updateTripMeta(field, value) {
+      const cleaned = value.trim();
+      if (!cleaned) return;
+      tripMeta[field] = cleaned;
+      persistState();
+      syncTripMetaUI();
+      if (activePage === 'album') renderFlipAlbum();
+      lucide.createIcons();
+    }
+
+    function syncHomeTextUI() {
+      syncTripMetaUI();
+      const heroTitle = document.getElementById('home-hero-title');
+      const heroStory = document.getElementById('home-hero-story');
+      if (heroTitle && photos[0]) heroTitle.innerText = photos[0].title;
+      if (heroStory && photos[0]) heroStory.innerText = photos[0].story;
+    }
+
+    function updatePhotoField(idx, field, value) {
+      const cleaned = value.trim();
+      if (!cleaned || !photos[idx]) return;
+      photos[idx][field] = cleaned;
+      persistState();
+      syncHomeTextUI();
+      if (activePage === 'frames') renderGalleryFrames();
+      if (activePage === 'album') renderFlipAlbum();
+      lucide.createIcons();
+    }
+
+    /**
+     * =========================================================================
+     * 2. PAGE NAVIGATION ROUTER
+     * =========================================================================
+     */
+    function switchPage(pageName) {
+      if (pageName !== 'home' && introTextEditEnabled) {
+        toggleIntroTextEdit();
+      }
+      activePage = pageName;
+      if (pageName !== 'album' && autoFlipTimer) {
+        toggleAutoFlip(); // Stop auto-flip when leaving book
+      }
+
+      document.querySelectorAll('.page-view').forEach(sec => sec.classList.add('hidden'));
+      document.getElementById(`page-${pageName}`).classList.remove('hidden');
+
+      document.querySelectorAll('.nav-tab').forEach(btn => {
+        btn.classList.remove('bg-amber-500', 'text-zinc-950', 'shadow');
+        btn.classList.add('text-gray-300', 'hover:text-white');
+      });
+      const activeBtn = document.getElementById(`nav-${pageName}`);
+      activeBtn.classList.add('bg-amber-500', 'text-zinc-950', 'shadow');
+      activeBtn.classList.remove('text-gray-300', 'hover:text-white');
+
+      if (pageName === 'home') {
+        syncHomeTextUI();
+        if (introImg.complete && introImg.naturalWidth) {
+          startIntro();
+        }
+      } else if (pageName === 'frames') {
+        renderGalleryFrames();
+      } else if (pageName === 'album') {
+        renderFlipAlbum();
+      }
+
+      lucide.createIcons();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    /**
+     * =========================================================================
+     * 3. UPLOAD UP TO 50 PHOTOS, REORDER, DELETE, .TXT IMPORT & STUDIO MODAL
+     * =========================================================================
+     */
+    function handleGlobalUpload(event, appendMode = false) {
+      const files = Array.from(event.target.files).filter(f => f.type.startsWith('image/'));
+      if (!files.length) return;
+
+      const buildPhotoRecord = (file, idx, existing = null) => {
+        const objectUrl = URL.createObjectURL(file);
+        const cleanTitle = file.name.replace(/\.[^/.]+$/, "").replace(/[-_]/g, " ");
+        const formattedTitle = cleanTitle.charAt(0).toUpperCase() + cleanTitle.slice(1);
+        const record = normalizePhotoDimensions({
+          id: Date.now() + idx + Math.random(),
+          url: objectUrl,
+          title: formattedTitle || (existing ? existing.title : `Memory ${String(idx + 1).padStart(2, '0')}`),
+          subtitle: existing ? existing.subtitle : `Plate ${String(idx + 1).padStart(2, '0')} — Trip Archive`,
+          story: existing ? existing.story : `Captured memory #${idx + 1} from ${tripMeta.title}. Click to add your story.`,
+          date: `Stop ${String(idx + 1).padStart(2, '0')}`,
+          bookmarked: false
+        }, idx);
+
+        // Eagerly probe naturalWidth & naturalHeight as soon as image decodes
+        const probe = new Image();
+        probe.onload = () => {
+          const targetIdx = photos.findIndex(p => p.id === record.id);
+          if (targetIdx !== -1) {
+            photos[targetIdx].naturalWidth = probe.naturalWidth;
+            photos[targetIdx].naturalHeight = probe.naturalHeight;
+            photos[targetIdx].aspectRatio = probe.naturalWidth / probe.naturalHeight;
+            const box = document.getElementById(`frame-aspect-box-${targetIdx}`);
+            if (box) {
+              box.style.setProperty('--photo-ratio', frameFitMode === 'exact' ? `${probe.naturalWidth} / ${probe.naturalHeight}` : `${photos[targetIdx].aspectRatio.toFixed(6)}`);
+            }
+            const dimsLabel = document.getElementById(`frame-dims-label-${targetIdx}`);
+            if (dimsLabel) {
+              dimsLabel.textContent = `${probe.naturalWidth}×${probe.naturalHeight}px • ${photos[targetIdx].aspectRatio.toFixed(2)}:1`;
+            }
+            if (targetIdx === 0 && !introImagePinned && activePage === 'home') {
+              loadIntroSource(objectUrl, false);
+            }
+            renderFlipAlbum();
+            lucide.createIcons();
+          }
+        };
+        probe.src = objectUrl;
+        return record;
+      };
+
+      if (appendMode) {
+        const remainingSlots = MAX_PHOTOS - photos.length;
+        if (remainingSlots <= 0) {
+          showToast(`Maximum ${MAX_PHOTOS} photos reached. Delete one to add more.`);
+          event.target.value = '';
+          return;
+        }
+        const toAdd = files.slice(0, remainingSlots);
+        toAdd.forEach((file) => {
+          const idx = photos.length;
+          photos.push(buildPhotoRecord(file, idx));
+        });
+        showToast(`Added ${toAdd.length} photo${toAdd.length > 1 ? 's' : ''} (${photos.length}/${MAX_PHOTOS} total)!`);
+      } else {
+        // Replace collection with up to 50 uploaded photos
+        const selected = files.slice(0, MAX_PHOTOS);
+        photos = selected.map((file, idx) => buildPhotoRecord(file, idx, photos[idx]));
+        currentFlippedCount = 0;
+        if (!introImagePinned && photos[0]) {
+          loadIntroSource(photos[0].url, false);
+        }
+        showToast(`Loaded ${selected.length} photo${selected.length > 1 ? 's' : ''} into your trip album!`);
+      }
+
+      persistState();
+      syncHomeTextUI();
+      renderGalleryFrames();
+      renderFlipAlbum();
+      if (!document.getElementById('studio-modal').classList.contains('hidden')) {
+        renderStudioModalList();
+      }
+      lucide.createIcons();
+      event.target.value = '';
+    }
+
+    function movePhoto(idx, direction) {
+      const targetIdx = idx + direction;
+      if (targetIdx < 0 || targetIdx >= photos.length) return;
+      const temp = photos[idx];
+      photos[idx] = photos[targetIdx];
+      photos[targetIdx] = temp;
+      persistState();
+      syncHomeTextUI();
+      renderStudioModalList();
+      renderGalleryFrames();
+      renderFlipAlbum();
+      lucide.createIcons();
+    }
+
+    function deletePhoto(idx) {
+      if (photos.length <= 1) {
+        showToast("At least 1 photo must remain in the album.");
+        return;
+      }
+      photos.splice(idx, 1);
+      currentFlippedCount = Math.min(currentFlippedCount, getTotalSheets());
+      persistState();
+      syncHomeTextUI();
+      renderStudioModalList();
+      renderGalleryFrames();
+      renderFlipAlbum();
+      lucide.createIcons();
+      showToast(`Removed frame (${photos.length}/${MAX_PHOTOS} remaining).`);
+    }
+
+    function handleSingleIntroUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      introImagePinned = true;
+      const url = URL.createObjectURL(file);
+      loadIntroSource(url, false);
+      showToast("Home intro photo updated!");
+      event.target.value = '';
+    }
+
+    function handleSingleFramePhotoUpload(idx, event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      photos[idx].url = url;
+      if (idx === 0 && !introImagePinned) {
+        loadIntroSource(url, false);
+      }
+      persistState();
+      renderGalleryFrames();
+      renderFlipAlbum();
+      renderStudioModalList();
+      lucide.createIcons();
+      showToast(`Updated photo for Frame ${String(idx + 1).padStart(2, '0')}!`);
+      event.target.value = '';
+    }
+
+    // Parse uploaded .txt, .md, or .json file for up to 50 photos
+    function handleTextFileUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const content = (e.target.result || '').trim();
+        if (!content) {
+          showToast("Uploaded text file was empty.");
+          return;
+        }
+
+        let appliedCount = 0;
+
+        if (file.name.toLowerCase().endsWith('.json') || content.startsWith('[')) {
+          try {
+            const arr = JSON.parse(content);
+            if (Array.isArray(arr)) {
+              arr.slice(0, photos.length).forEach((item, i) => {
+                if (typeof item === 'string') {
+                  photos[i].story = item.trim();
+                  appliedCount++;
+                } else if (item && typeof item === 'object') {
+                  if (item.title) photos[i].title = String(item.title).trim();
+                  if (item.subtitle) photos[i].subtitle = String(item.subtitle).trim();
+                  if (item.story || item.description || item.text) {
+                    photos[i].story = String(item.story || item.description || item.text).trim();
+                  }
+                  appliedCount++;
+                }
+              });
+            }
+          } catch (err) {
+            showToast("Invalid JSON format. Try plain .txt instead.");
+            return;
+          }
+        } else {
+          let blocks = content.includes('\n---')
+            ? content.split(/\n---+\n?/).map(b => b.trim()).filter(Boolean)
+            : content.split(/\n\s*\n/).map(b => b.trim()).filter(Boolean);
+
+          if (blocks.length === 1 && content.split('\n').filter(Boolean).length > 1) {
+            blocks = content.split('\n').map(l => l.trim()).filter(Boolean);
+          }
+
+          blocks.slice(0, photos.length).forEach((block, i) => {
+            const lines = block.split('\n').map(l => l.trim()).filter(Boolean);
+            if (lines.length >= 2) {
+              photos[i].title = lines[0].replace(/^(#+\s*|\d+[\.\)\-:]\s*)/, '').trim();
+              photos[i].story = lines.slice(1).join(' ');
+            } else if (lines.length === 1) {
+              if (lines[0].includes('|')) {
+                const [t, ...rest] = lines[0].split('|');
+                photos[i].title = t.trim();
+                photos[i].story = rest.join('|').trim();
+              } else {
+                photos[i].story = lines[0];
+              }
+            }
+            appliedCount++;
+          });
+        }
+
+        persistState();
+        syncHomeTextUI();
+        renderGalleryFrames();
+        renderFlipAlbum();
+        if (!document.getElementById('studio-modal').classList.contains('hidden')) {
+          renderStudioModalList();
+        }
+        lucide.createIcons();
+        showToast(`Imported text for ${appliedCount} frame${appliedCount === 1 ? '' : 's'}!`);
+      };
+
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    function downloadSampleTextTemplate() {
+      const sample = photos.map((p, i) => `${i + 1}. ${p.title}\n${p.story}`).join('\n\n---\n\n');
+      const blob = new Blob([sample], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `lumina-${photos.length}-trip-stories.txt`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 3000);
+      showToast(`Downloaded .txt template for all ${photos.length} frames!`);
+    }
+
+    function openStudioModal() {
+      syncTripMetaUI();
+      updateAllCountBadges();
+      renderStudioModalList();
+      const modal = document.getElementById('studio-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      lucide.createIcons();
+    }
+
+    function closeStudioModal() {
+      const modal = document.getElementById('studio-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      persistState();
+      syncHomeTextUI();
+      renderGalleryFrames();
+      renderFlipAlbum();
+      lucide.createIcons();
+    }
+
+    function renderStudioModalList() {
+      const list = document.getElementById('studio-list');
+      list.innerHTML = '';
+
+      photos.forEach((photo, idx) => {
+        const numStr = String(idx + 1).padStart(2, '0');
+        const row = document.createElement('div');
+        row.className = 'p-3.5 rounded-xl bg-[#0d0f12] border border-white/10 flex flex-col sm:flex-row gap-3.5 items-start';
+        row.innerHTML = `
+          <div class="w-full sm:w-32 shrink-0">
+            <div class="aspect-[16/10] rounded-lg overflow-hidden bg-zinc-900 border border-white/10 relative group">
+              <img src="${photo.url}" alt="${photo.title}" class="w-full h-full object-cover" />
+              <label class="absolute inset-0 bg-black/65 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-[11px] font-medium text-amber-300 cursor-pointer">
+                <span>Swap Photo</span>
+                <input type="file" accept="image/*" class="hidden" onchange="handleSingleFramePhotoUpload(${idx}, event)" />
+              </label>
+            </div>
+            <div class="flex items-center justify-between mt-1.5 px-0.5">
+              <span class="font-mono text-[11px] text-amber-400">#{numStr}</span>
+              <div class="flex items-center gap-1">
+                <button onclick="movePhoto(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} class="p-1 rounded bg-white/5 hover:bg-white/15 disabled:opacity-30 text-gray-300 cursor-pointer" title="Move Up">
+                  <i data-lucide="arrow-up" class="w-3 h-3"></i>
+                </button>
+                <button onclick="movePhoto(${idx}, 1)" ${idx === photos.length - 1 ? 'disabled' : ''} class="p-1 rounded bg-white/5 hover:bg-white/15 disabled:opacity-30 text-gray-300 cursor-pointer" title="Move Down">
+                  <i data-lucide="arrow-down" class="w-3 h-3"></i>
+                </button>
+                <button onclick="deletePhoto(${idx})" class="p-1 rounded bg-white/5 hover:bg-rose-500/25 text-gray-400 hover:text-rose-400 cursor-pointer" title="Remove Photo">
+                  <i data-lucide="trash-2" class="w-3 h-3"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex-1 w-full space-y-2">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <input type="text" value="${photo.title.replace(/"/g, '&quot;')}" oninput="photos[${idx}].title = this.value" placeholder="Frame Title" class="w-full px-3 py-1.5 rounded-lg bg-[#14171c] border border-white/10 text-xs sm:text-sm text-white focus:outline-none focus:border-amber-400" />
+              <input type="text" value="${photo.subtitle.replace(/"/g, '&quot;')}" oninput="photos[${idx}].subtitle = this.value" placeholder="Location / Subtitle" class="w-full px-3 py-1.5 rounded-lg bg-[#14171c] border border-white/10 text-xs sm:text-sm text-gray-300 focus:outline-none focus:border-amber-400" />
+            </div>
+            <textarea rows="2" oninput="photos[${idx}].story = this.value" placeholder="Story description..." class="w-full px-3 py-1.5 rounded-lg bg-[#14171c] border border-white/10 text-xs sm:text-sm text-gray-200 leading-relaxed focus:outline-none focus:border-amber-400">${photo.story}</textarea>
+          </div>
+        `;
+        list.appendChild(row);
+      });
+    }
+
+    function resetAllDefaults() {
+      tripMeta = { ...defaultTripMeta };
+      photos = JSON.parse(JSON.stringify(defaultPhotos));
+      currentFlippedCount = 0;
+      persistState();
+      syncHomeTextUI();
+      renderStudioModalList();
+      renderGalleryFrames();
+      renderFlipAlbum();
+      lucide.createIcons();
+      showToast("Restored default 7 sample photos & stories.");
+    }
+
+    /**
+     * =========================================================================
+     * 4. PAGE 1: 15s DOT POP IMAGE INTRO
+     * =========================================================================
+     */
+    const IMAGE_SRC = "intro.jfif";
+    const TOTAL_DURATION = 15000;
+    const REVEAL_START = 12500;
+
+    const canvas = document.getElementById("introCanvas");
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    const stage = document.getElementById("stage");
+    const replayBtn = document.getElementById("replayBtn");
+    const identityBlock = document.getElementById("identityBlock");
+    const statusBadge = document.getElementById("statusBadge");
+
+    const introImg = new Image();
+    introImg.crossOrigin = "anonymous";
+
+    let dots = [];
+    let offscreenCanvas = document.createElement("canvas");
+    let offscreenCtx = offscreenCanvas.getContext("2d", { willReadFrequently: true });
+    let animId = null;
+    let startTime = null;
+    let triedFallback = false;
+
+    function easeOutBack(t) {
+      const c1 = 1.70158;
+      const c3 = c1 + 1;
+      return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+    }
+
+    function easeInOutCubic(t) {
+      return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    }
+
+    function clamp01(v) {
+      return Math.max(0, Math.min(1, v));
+    }
+
+    function setupCanvasAndDots() {
+      const rect = stage.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const width = Math.max(300, Math.round(rect.width * dpr));
+      const height = Math.max(300, Math.round(rect.height * dpr));
+
+      canvas.width = width;
+      canvas.height = height;
+
+      offscreenCanvas.width = width;
+      offscreenCanvas.height = height;
+      offscreenCtx.fillStyle = "#14171c";
+      offscreenCtx.fillRect(0, 0, width, height);
+      const scale = Math.min(width / introImg.naturalWidth, height / introImg.naturalHeight) * introZoom;
+      const imageWidth = introImg.naturalWidth * scale;
+      const imageHeight = introImg.naturalHeight * scale;
+      offscreenCtx.drawImage(introImg, (width - imageWidth) / 2, (height - imageHeight) / 2, imageWidth, imageHeight);
+
+      const pixelData = offscreenCtx.getImageData(0, 0, width, height).data;
+
+      // Grid spacing scales cleanly with canvas size so dots stay crisp & fast
+      const gap = Math.max(8, Math.round(Math.min(width, height) / 52));
+      const maxRadius = gap * 0.56;
+      const centerX = width / 2;
+      const centerY = height * 0.42;
+
+      dots = [];
+      for (let y = gap / 2; y < height; y += gap) {
+        for (let x = gap / 2; x < width; x += gap) {
+          const px = Math.min(width - 1, Math.floor(x));
+          const py = Math.min(height - 1, Math.floor(y));
+          const idx = (py * width + px) * 4;
+
+          const r = pixelData[idx];
+          const g = pixelData[idx + 1];
+          const b = pixelData[idx + 2];
+
+          const distNorm = Math.hypot(x - centerX, y - centerY) / Math.hypot(width, height);
+          const jitter = Math.random() * 0.14;
+
+          // Dots pop in across the first 11.25 seconds, then merge into the full photo by 15s
+          const appearStart = clamp01(distNorm * 0.65 + jitter);
+          const appearSpan = 0.09;
+
+          dots.push({
+            x,
+            y,
+            color: `rgb(${r}, ${g}, ${b})`,
+            radius: maxRadius,
+            appearStart,
+            appearSpan
+          });
+        }
+      }
+    }
+
+    function renderIntro(now) {
+      if (!startTime) startTime = now;
+      const elapsed = now - startTime;
+      const progress = clamp01(elapsed / TOTAL_DURATION);
+      if (elapsed >= REVEAL_START) {
+        identityBlock.classList.add("revealed");
+      }
+      if (statusBadge) {
+        statusBadge.textContent = progress < 1
+          ? `${Math.max(0, (TOTAL_DURATION - elapsed) / 1000).toFixed(1)}s · Forming Image`
+          : "Formed · N Satish Kumar";
+      }
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = "#14171c";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      const popPhaseProgress = clamp01(progress / 0.75);
+      const mergeProgress = easeInOutCubic(clamp01((progress - 0.68) / 0.32));
+
+      for (let i = 0; i < dots.length; i++) {
+        const d = dots[i];
+        const localT = clamp01((popPhaseProgress - d.appearStart) / d.appearSpan);
+        if (localT <= 0) continue;
+
+        const popScale = localT < 1 ? Math.max(0, easeOutBack(localT)) : 1;
+        const currentRadius = d.radius * popScale * (1 + mergeProgress * 0.55);
+
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, currentRadius, 0, Math.PI * 2);
+        ctx.fillStyle = d.color;
+        ctx.fill();
+      }
+
+      if (mergeProgress > 0) {
+        ctx.save();
+        ctx.globalAlpha = mergeProgress;
+        ctx.drawImage(offscreenCanvas, 0, 0, canvas.width, canvas.height);
+        ctx.restore();
+      }
+
+      if (progress < 1) {
+        animId = requestAnimationFrame(renderIntro);
+      } else {
+        ctx.drawImage(offscreenCanvas, 0, 0, canvas.width, canvas.height);
+      }
+    }
+
+    function startIntro() {
+      if (animId) cancelAnimationFrame(animId);
+      identityBlock.classList.remove("revealed");
+      if (statusBadge) statusBadge.textContent = "15.0s · Forming Image";
+      setupCanvasAndDots();
+      startTime = null;
+      animId = requestAnimationFrame(renderIntro);
+    }
+
+    function loadIntroSource(src, allowFallback = true) {
+      triedFallback = !allowFallback;
+      introImg.src = src;
+    }
+
+    introImg.addEventListener("load", () => {
+      if (activePage === 'home') startIntro();
+    });
+
+    introImg.addEventListener("error", () => {
+      if (!triedFallback) {
+        // Fall back to the first trip photo if the bundled intro image is unavailable.
+        triedFallback = true;
+        introImg.src = photos[0].url;
+      } else {
+        // Final fallback: draw a clean gradient image onto a data URL so canvas never breaks
+        const tmp = document.createElement('canvas');
+        tmp.width = 600;
+        tmp.height = 800;
+        const tctx = tmp.getContext('2d');
+        const grad = tctx.createLinearGradient(0, 0, 600, 800);
+        grad.addColorStop(0, '#f59e0b');
+        grad.addColorStop(0.5, '#b45309');
+        grad.addColorStop(1, '#1e1b4b');
+        tctx.fillStyle = grad;
+        tctx.fillRect(0, 0, 600, 800);
+        introImg.src = tmp.toDataURL('image/png');
+      }
+    });
+
+    replayBtn.addEventListener("click", startIntro);
+    window.addEventListener("resize", () => {
+      if (activePage === 'home' && introImg.complete && introImg.naturalWidth) {
+        startIntro();
+      }
+    });
+
+    /**
+     * =========================================================================
+     * 5. PAGE 2: GALLERY FRAMES (Single Scrolling Page with Pic PDF & Pic Video)
+     * =========================================================================
+     */
+    function renderGalleryFrames() {
+      const container = document.getElementById('frames-scroll-container');
+      if (!container) return;
+      container.innerHTML = '';
+
+      const totalStr = String(photos.length).padStart(2, '0');
+
+      photos.forEach((photo, idx) => {
+        const frameNum = String(idx + 1).padStart(2, '0');
+        const nw = photo.naturalWidth || 1400;
+        const nh = photo.naturalHeight || 933;
+        const ar = photo.aspectRatio || (nw / nh);
+        const ratioCss = frameFitMode === 'exact' ? `${nw} / ${nh}` : `${ar.toFixed(6)}`;
+        const isPortrait = ar < 0.92;
+        const article = document.createElement('article');
+        article.className = 'museum-frame rounded-2xl p-4 sm:p-8 transition-all duration-300';
+
+        article.innerHTML = `
+          <!-- Top Frame Metadata Bar -->
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+            <div class="flex items-center gap-3">
+              <span class="px-2.5 py-1 rounded-md bg-amber-500/15 border border-amber-500/30 text-amber-400 font-mono text-xs font-semibold">
+                FRAME ${frameNum} / ${totalStr}
+              </span>
+              <span id="frame-dims-label-${idx}" class="text-xs font-mono text-gray-400">${nw}×${nh}px • ${ar.toFixed(2)}:1</span>
+              <span class="text-xs text-gray-400 hidden sm:inline">${photo.subtitle}</span>
+            </div>
+
+            <!-- Per-Pic Export Buttons: Pic PDF & Pic Video -->
+            <div class="flex items-center gap-2 sm:gap-2.5">
+              <button onclick="downloadFramePDF(${idx})" id="pdf-btn-${idx}" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-xs font-medium text-gray-200 hover:text-white transition-all active:scale-95 cursor-pointer" title="Download this single frame as PDF">
+                <i data-lucide="file-down" class="w-3.5 h-3.5 text-amber-400"></i>
+                <span>Pic PDF</span>
+              </button>
+              <button onclick="exportFrameVideo(${idx})" id="vid-btn-${idx}" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-xs font-semibold text-zinc-950 transition-all active:scale-95 shadow-lg shadow-amber-500/15 cursor-pointer" title="Export this single frame as Video">
+                <i data-lucide="video" class="w-3.5 h-3.5"></i>
+                <span>Pic Video</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Side-by-Side Auto-Adjusted Photo Frame + Accompanying Story Panel -->
+          <div class="grid grid-cols-1 ${isPortrait ? 'lg:grid-cols-12' : 'lg:grid-cols-12'} gap-6 sm:gap-8 items-center">
+            
+            <!-- Left: Auto-Sized Archival Mat-Board Frame (7 cols) -->
+            <div class="lg:col-span-7 mat-board rounded-lg flex flex-col items-center justify-center">
+              <div
+                id="frame-aspect-box-${idx}"
+                style="--photo-ratio: ${ratioCss};"
+                class="auto-ratio-frame photo-bevel relative overflow-hidden bg-zinc-900 flex items-center justify-center"
+              >
+                <img 
+                  src="${photo.url}" 
+                  alt="${photo.title}" 
+                  crossorigin="anonymous"
+                  loading="lazy"
+                  onload="measureAndSyncPhoto(${idx}, this)"
+                  class="w-full h-full object-contain transition-transform duration-700 hover:scale-[1.01]"
+                  onerror="this.src='https://placehold.co/1200x750/18181b/f59e0b?text=Frame+${frameNum}'"
+                />
+              </div>
+              <div class="w-full mt-3 pt-2.5 border-t border-stone-300 flex items-center justify-between text-[11px] font-mono text-stone-500">
+                <span>${photo.subtitle}</span>
+                <span>PLATE ${frameNum} (${ar >= 1 ? 'LANDSCAPE/SQ' : 'PORTRAIT'})</span>
+              </div>
+            </div>
+
+            <!-- Right: Accompanying Title & Story Description Block (5 cols) -->
+            <div class="lg:col-span-5 flex flex-col justify-between space-y-4 bg-[#0d0f12]/70 border border-white/10 rounded-xl p-5 sm:p-6">
+              <div>
+                <div class="flex items-center justify-between gap-2 mb-2">
+                  <span class="text-[11px] font-mono uppercase tracking-widest text-amber-400">Curator's Note</span>
+                  <span class="text-[11px] text-gray-500">Click text to edit</span>
+                </div>
+                <h2 
+                  contenteditable="true"
+                  spellcheck="false"
+                  onblur="updatePhotoField(${idx}, 'title', this.innerText)"
+                  onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}"
+                  title="Click to edit frame title"
+                  class="font-serif text-xl sm:text-2xl font-semibold text-white leading-snug rounded px-1.5 -mx-1.5 hover:bg-white/5 focus:bg-white/10 focus:outline-none focus:ring-1 focus:ring-amber-400 cursor-text"
+                >${photo.title}</h2>
+                <p 
+                  contenteditable="true"
+                  spellcheck="false"
+                  onblur="updatePhotoField(${idx}, 'story', this.innerText)"
+                  title="Click to edit story text"
+                  class="mt-3 text-sm sm:text-[15px] text-gray-300 leading-relaxed rounded p-1.5 -mx-1.5 hover:bg-white/5 focus:bg-white/10 focus:outline-none focus:ring-1 focus:ring-amber-400 cursor-text"
+                >${photo.story}</p>
+              </div>
+
+              <div class="pt-3 border-t border-white/10 flex items-center justify-between text-xs text-gray-400">
+                <span>${photo.date}</span>
+                <label class="text-amber-400 hover:text-amber-300 cursor-pointer flex items-center gap-1">
+                  <i data-lucide="image" class="w-3.5 h-3.5"></i>
+                  <span>Swap Photo</span>
+                  <input type="file" accept="image/*" class="hidden" onchange="handleSingleFramePhotoUpload(${idx}, event)" />
+                </label>
+              </div>
+            </div>
+
+          </div>
+
+          <!-- Live Video Rendering Progress Bar (Hidden until exporting) -->
+          <div id="vid-progress-wrap-${idx}" class="hidden mt-5 bg-black/40 border border-white/10 rounded-xl p-3">
+            <div class="flex items-center justify-between text-xs mb-1.5">
+              <span class="text-amber-400 font-medium flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
+                Rendering 4s Ken Burns Video Clip with Story Overlay...
+              </span>
+              <span id="vid-progress-pct-${idx}" class="font-mono text-gray-300">0%</span>
+            </div>
+            <div class="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
+              <div id="vid-progress-bar-${idx}" class="h-full bg-gradient-to-r from-amber-400 to-orange-500 w-0 transition-all duration-75"></div>
+            </div>
+          </div>
+        `;
+
+        container.appendChild(article);
+      });
+    }
+
+    /**
+     * =========================================================================
+     * 6. SHARED EXPORT HELPER (CORS-Safe Image Loader)
+     * =========================================================================
+     */
+    function loadImageForExport(url) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => resolve(img);
+        img.onerror = () => {
+          // Fallback canvas image if remote CORS blocks pixel read
+          const fallback = document.createElement('canvas');
+          fallback.width = 1280;
+          fallback.height = 800;
+          const fctx = fallback.getContext('2d');
+          const grad = fctx.createLinearGradient(0, 0, 1280, 800);
+          grad.addColorStop(0, '#1e293b');
+          grad.addColorStop(1, '#0f172a');
+          fctx.fillStyle = grad;
+          fctx.fillRect(0, 0, 1280, 800);
+          const safeImg = new Image();
+          safeImg.onload = () => resolve(safeImg);
+          safeImg.src = fallback.toDataURL('image/png');
+        };
+        img.src = url;
+      });
+    }
+
+    function renderFramedPlateToCanvas(pctx, img, photo, idx, totalCount) {
+      pctx.fillStyle = '#0d0f12';
+      pctx.fillRect(0, 0, 1600, 1130);
+
+      pctx.fillStyle = '#f5f3ef';
+      pctx.fillRect(70, 70, 1460, 990);
+
+      const boxX = 120, boxY = 140, boxW = 880, boxH = 830;
+      const imgRatio = img.naturalWidth / img.naturalHeight;
+      const boxRatio = boxW / boxH;
+      let sx = 0, sy = 0, sWidth = img.naturalWidth, sHeight = img.naturalHeight;
+
+      if (imgRatio > boxRatio) {
+        sWidth = img.naturalHeight * boxRatio;
+        sx = (img.naturalWidth - sWidth) / 2;
+      } else {
+        sHeight = img.naturalWidth / boxRatio;
+        sy = (img.naturalHeight - sHeight) / 2;
+      }
+
+      pctx.drawImage(img, sx, sy, sWidth, sHeight, boxX, boxY, boxW, boxH);
+      pctx.strokeStyle = 'rgba(0,0,0,0.18)';
+      pctx.lineWidth = 2;
+      pctx.strokeRect(boxX, boxY, boxW, boxH);
+
+      const textX = 1055;
+      const textMaxW = 420;
+      const numStr = String(idx + 1).padStart(2, '0');
+      const totStr = String(totalCount).padStart(2, '0');
+
+      pctx.fillStyle = '#b45309';
+      pctx.font = 'bold 18px monospace';
+      pctx.fillText(`PLATE ${numStr} OF ${totStr}`, textX, 175);
+
+      pctx.fillStyle = '#1c1917';
+      pctx.font = 'bold 36px Georgia, serif';
+      const titleLines = wrapCanvasText(pctx, photo.title, textMaxW);
+      let cursorY = 235;
+      titleLines.slice(0, 4).forEach(line => {
+        pctx.fillText(line, textX, cursorY);
+        cursorY += 46;
+      });
+
+      cursorY += 8;
+      pctx.fillStyle = '#78716c';
+      pctx.font = 'italic 20px Georgia, serif';
+      pctx.fillText(photo.subtitle, textX, cursorY);
+
+      cursorY += 32;
+      pctx.strokeStyle = '#d6d3d1';
+      pctx.lineWidth = 2;
+      pctx.beginPath();
+      pctx.moveTo(textX, cursorY);
+      pctx.lineTo(textX + 120, cursorY);
+      pctx.stroke();
+
+      cursorY += 44;
+      pctx.fillStyle = '#292524';
+      pctx.font = '22px Georgia, serif';
+      const storyLines = wrapCanvasText(pctx, photo.story, textMaxW);
+      storyLines.slice(0, 14).forEach(line => {
+        pctx.fillText(line, textX, cursorY);
+        cursorY += 34;
+      });
+
+      pctx.fillStyle = '#a8a29e';
+      pctx.font = 'bold 15px monospace';
+      pctx.fillText(tripMeta.title.toUpperCase().slice(0, 34), textX, 965);
+    }
+
+    /**
+     * =========================================================================
+     * 7. INDIVIDUAL PIC PDF + ENTIRE TRIP MULTI-PAGE PDF EXPORT
+     * =========================================================================
+     */
+    function wrapCanvasText(ctx, text, maxWidth) {
+      const words = String(text || '').split(/\s+/);
+      const lines = [];
+      let current = '';
+      for (const w of words) {
+        const test = current ? `${current} ${w}` : w;
+        if (ctx.measureText(test).width > maxWidth && current) {
+          lines.push(current);
+          current = w;
+        } else {
+          current = test;
+        }
+      }
+      if (current) lines.push(current);
+      return lines;
+    }
+
+    async function downloadFramePDF(idx) {
+      const photo = photos[idx];
+      const btn = document.getElementById(`pdf-btn-${idx}`);
+      const originalHtml = btn ? btn.innerHTML : '';
+
+      try {
+        if (btn) {
+          btn.disabled = true;
+          btn.innerHTML = `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin text-amber-400"></i><span>PDF...</span>`;
+          lucide.createIcons();
+        }
+
+        const img = await loadImageForExport(photo.url);
+        const pdfCanvas = document.createElement('canvas');
+        pdfCanvas.width = 1600;
+        pdfCanvas.height = 1130;
+        const pctx = pdfCanvas.getContext('2d');
+
+        renderFramedPlateToCanvas(pctx, img, photo, idx, photos.length);
+
+        const imgData = pdfCanvas.toDataURL('image/jpeg', 0.94);
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF({
+          orientation: 'landscape',
+          unit: 'px',
+          format: [1600, 1130]
+        });
+
+        doc.addImage(imgData, 'JPEG', 0, 0, 1600, 1130);
+        const safeFilename = photo.title.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+        doc.save(`pic-${String(idx + 1).padStart(2, '0')}-${safeFilename}.pdf`);
+
+        showToast(`Downloaded PDF for Pic ${String(idx + 1).padStart(2, '0')}!`);
+      } catch (err) {
+        console.error(err);
+        showToast("Could not export PDF due to image security restrictions.");
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = originalHtml;
+          lucide.createIcons();
+        }
+      }
+    }
+
+    async function downloadEntireTripPDF() {
+      if (!photos.length) return;
+      tripExportCancelled = false;
+      openTripExportModal(
+        "Generating Entire Trip Photo Book PDF",
+        `Compiling Cover Page + ${photos.length} Archival Plates...`,
+        "book-down"
+      );
+
+      try {
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF({
+          orientation: 'landscape',
+          unit: 'px',
+          format: [1600, 1130]
+        });
+
+        const canvas = document.createElement('canvas');
+        canvas.width = 1600;
+        canvas.height = 1130;
+        const cctx = canvas.getContext('2d');
+
+        // 1. Render Cover Page
+        updateTripExportProgress("Rendering Cover Page...", 4);
+        const heroImg = await loadImageForExport(photos[0].url);
+        cctx.fillStyle = '#0d0f12';
+        cctx.fillRect(0, 0, 1600, 1130);
+
+        // Subtle cover photo banner on right half
+        cctx.save();
+        cctx.globalAlpha = 0.42;
+        const hRatio = heroImg.naturalWidth / heroImg.naturalHeight;
+        const targetRatio = 820 / 1130;
+        let sx = 0, sy = 0, sw = heroImg.naturalWidth, sh = heroImg.naturalHeight;
+        if (hRatio > targetRatio) {
+          sw = heroImg.naturalHeight * targetRatio;
+          sx = (heroImg.naturalWidth - sw) / 2;
+        } else {
+          sh = heroImg.naturalWidth / targetRatio;
+          sy = (heroImg.naturalHeight - sh) / 2;
+        }
+        cctx.drawImage(heroImg, sx, sy, sw, sh, 780, 0, 820, 1130);
+        cctx.restore();
+
+        // Gold border frame
+        cctx.strokeStyle = 'rgba(245, 158, 11, 0.45)';
+        cctx.lineWidth = 3;
+        cctx.strokeRect(56, 56, 1488, 1018);
+
+        cctx.fillStyle = '#fbbf24';
+        cctx.font = 'bold 20px monospace';
+        cctx.fillText(`COMPLETE TRIP MONOGRAPH  •  ${photos.length} PLATES`, 120, 220);
+
+        cctx.fillStyle = '#ffffff';
+        cctx.font = 'bold 64px Georgia, serif';
+        const coverTitleLines = wrapCanvasText(cctx, tripMeta.title, 760);
+        let cy = 320;
+        coverTitleLines.slice(0, 4).forEach(line => {
+          cctx.fillText(line, 120, cy);
+          cy += 80;
+        });
+
+        cy += 20;
+        cctx.fillStyle = '#d1d5db';
+        cctx.font = 'italic 28px Georgia, serif';
+        const subLines = wrapCanvasText(cctx, tripMeta.subtitle, 720);
+        subLines.slice(0, 3).forEach(line => {
+          cctx.fillText(line, 120, cy);
+          cy += 42;
+        });
+
+        cctx.fillStyle = '#9ca3af';
+        cctx.font = '18px monospace';
+        cctx.fillText(`LUMINA 50 ARCHIVAL EDITION  •  ${new Date().toLocaleDateString()}`, 120, 990);
+
+        doc.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 1600, 1130);
+
+        // 2. Render Each Photo Plate Page
+        for (let i = 0; i < photos.length; i++) {
+          if (tripExportCancelled) {
+            closeTripExportModal();
+            showToast("Trip PDF export cancelled.");
+            return;
+          }
+
+          const pct = Math.round(((i + 1) / photos.length) * 95) + 4;
+          updateTripExportProgress(`Rendering Plate ${i + 1} of ${photos.length}...`, pct);
+          await new Promise(r => setTimeout(r, 15)); // Yield to UI
+
+          const img = await loadImageForExport(photos[i].url);
+          renderFramedPlateToCanvas(cctx, img, photos[i], i, photos.length);
+
+          doc.addPage([1600, 1130], 'landscape');
+          doc.addImage(canvas.toDataURL('image/jpeg', 0.90), 'JPEG', 0, 0, 1600, 1130);
+        }
+
+        const safeTripName = tripMeta.title.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+        doc.save(`${safeTripName}-entire-trip-${photos.length}-plates.pdf`);
+        closeTripExportModal();
+        showToast(`Downloaded complete ${photos.length}-photo Trip PDF!`);
+      } catch (err) {
+        console.error(err);
+        closeTripExportModal();
+        showToast("Error generating Trip PDF.");
+      }
+    }
+
+    /**
+     * =========================================================================
+     * 8. INDIVIDUAL PIC VIDEO + ENTIRE TRIP CINEMATIC VIDEO EXPORT
+     * =========================================================================
+     */
+    async function exportFrameVideo(idx) {
+      if (activeExportIndex !== null) {
+        showToast("Another video is currently rendering. Please wait a moment.");
+        return;
+      }
+
+      const photo = photos[idx];
+      const btn = document.getElementById(`vid-btn-${idx}`);
+      const progressWrap = document.getElementById(`vid-progress-wrap-${idx}`);
+      const progressBar = document.getElementById(`vid-progress-bar-${idx}`);
+      const progressPct = document.getElementById(`vid-progress-pct-${idx}`);
+
+      if (!window.MediaRecorder) {
+        showToast("Video export is not supported in this browser.");
+        return;
+      }
+
+      activeExportIndex = idx;
+      if (btn) btn.disabled = true;
+      if (progressWrap) progressWrap.classList.remove('hidden');
+
+      try {
+        const img = await loadImageForExport(photo.url);
+
+        const vidCanvas = document.createElement('canvas');
+        vidCanvas.width = 1280;
+        vidCanvas.height = 720;
+        const vctx = vidCanvas.getContext('2d');
+
+        const mimeTypes = [
+          'video/webm;codecs=vp9',
+          'video/webm;codecs=vp8',
+          'video/webm',
+          'video/mp4'
+        ];
+        const selectedMime = mimeTypes.find(type => MediaRecorder.isTypeSupported(type)) || '';
+        const stream = vidCanvas.captureStream(30);
+        const recorder = selectedMime
+          ? new MediaRecorder(stream, { mimeType: selectedMime, videoBitsPerSecond: 4500000 })
+          : new MediaRecorder(stream);
+
+        const chunks = [];
+        recorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) chunks.push(e.data);
+        };
+
+        const recordingComplete = new Promise((resolve) => {
+          recorder.onstop = () => {
+            const ext = selectedMime.includes('mp4') ? 'mp4' : 'webm';
+            const blob = new Blob(chunks, { type: selectedMime || 'video/webm' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            const safeName = photo.title.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+            a.href = url;
+            a.download = `pic-${String(idx + 1).padStart(2, '0')}-${safeName}.${ext}`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 5000);
+            resolve();
+          };
+        });
+
+        recorder.start();
+
+        const duration = 4000;
+        const start = performance.now();
+
+        const imgRatio = img.naturalWidth / img.naturalHeight;
+        const canvasRatio = 1280 / 720;
+        let sx = 0, sy = 0, sWidth = img.naturalWidth, sHeight = img.naturalHeight;
+        if (imgRatio > canvasRatio) {
+          sWidth = img.naturalHeight * canvasRatio;
+          sx = (img.naturalWidth - sWidth) / 2;
+        } else {
+          sHeight = img.naturalWidth / canvasRatio;
+          sy = (img.naturalHeight - sHeight) / 2;
+        }
+
+        function drawVideoFrame(now) {
+          const elapsed = now - start;
+          const t = clamp01(elapsed / duration);
+
+          if (progressBar) progressBar.style.width = `${Math.round(t * 100)}%`;
+          if (progressPct) progressPct.textContent = `${Math.round(t * 100)}%`;
+
+          vctx.fillStyle = '#0d0f12';
+          vctx.fillRect(0, 0, 1280, 720);
+
+          // Subtle Ken Burns zoom
+          const scale = 1 + t * 0.08;
+          const dw = 1280 * scale;
+          const dh = 720 * scale;
+          const dx = (1280 - dw) / 2;
+          const dy = (720 - dh) / 2;
+          vctx.drawImage(img, sx, sy, sWidth, sHeight, dx, dy, dw, dh);
+
+          const grad = vctx.createLinearGradient(0, 340, 0, 720);
+          grad.addColorStop(0, 'rgba(13, 15, 18, 0)');
+          grad.addColorStop(0.45, 'rgba(13, 15, 18, 0.72)');
+          grad.addColorStop(1, 'rgba(13, 15, 18, 0.95)');
+          vctx.fillStyle = grad;
+          vctx.fillRect(0, 340, 1280, 380);
+
+          vctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
+          vctx.lineWidth = 4;
+          vctx.strokeRect(24, 24, 1232, 672);
+
+          const textAlpha = clamp01(t * 3.2);
+          const slideUp = (1 - textAlpha) * 20;
+          vctx.save();
+          vctx.globalAlpha = textAlpha;
+
+          vctx.font = '20px sans-serif';
+          const storyLines = wrapCanvasText(vctx, photo.story, 1140).slice(0, 2);
+          const baseBottomY = storyLines.length > 1 ? 555 : 582;
+
+          vctx.fillStyle = '#fbbf24';
+          vctx.font = 'bold 17px monospace';
+          vctx.fillText(`FRAME ${String(idx + 1).padStart(2, '0')} / ${String(photos.length).padStart(2, '0')}  •  ${photo.subtitle.toUpperCase()}`, 64, baseBottomY - 46 + slideUp);
+
+          vctx.fillStyle = '#ffffff';
+          vctx.font = 'bold 38px Georgia, serif';
+          vctx.fillText(photo.title, 64, baseBottomY + slideUp);
+
+          vctx.fillStyle = '#e5e7eb';
+          vctx.font = '20px sans-serif';
+          storyLines.forEach((line, lineIdx) => {
+            vctx.fillText(line, 64, baseBottomY + 34 + lineIdx * 28 + slideUp);
+          });
+
+          vctx.restore();
+
+          if (t < 1) {
+            requestAnimationFrame(drawVideoFrame);
+          } else {
+            recorder.stop();
+          }
+        }
+
+        requestAnimationFrame(drawVideoFrame);
+        await recordingComplete;
+        showToast(`Exported video clip for Pic ${String(idx + 1).padStart(2, '0')}!`);
+
+      } catch (err) {
+        console.error(err);
+        showToast("Unable to export video for this image.");
+      } finally {
+        activeExportIndex = null;
+        if (btn) btn.disabled = false;
+        if (progressWrap) {
+          setTimeout(() => {
+            progressWrap.classList.add('hidden');
+            if (progressBar) progressBar.style.width = '0%';
+          }, 800);
+        }
+      }
+    }
+
+    async function exportEntireTripVideo() {
+      if (!photos.length || !window.MediaRecorder) {
+        showToast("Video export is not supported in this browser.");
+        return;
+      }
+
+      tripExportCancelled = false;
+      // Adaptive per-slide duration so 50 photos export in ~50-75s while 7 photos take ~18s
+      const perSlideMs = photos.length > 20 ? 1500 : (photos.length > 10 ? 2000 : 2500);
+      const introMs = 2200;
+      const totalDurationMs = introMs + photos.length * perSlideMs;
+
+      openTripExportModal(
+        "Exporting Entire Trip Movie",
+        `Rendering Intro + ${photos.length} Photos (~${Math.round(totalDurationMs / 1000)}s HD video)...`,
+        "clapperboard"
+      );
+
+      try {
+        updateTripExportProgress("Preloading all trip photos...", 2);
+        const loadedImages = [];
+        for (let i = 0; i < photos.length; i++) {
+          if (tripExportCancelled) {
+            closeTripExportModal();
+            return;
+          }
+          loadedImages.push(await loadImageForExport(photos[i].url));
+        }
+
+        const vidCanvas = document.createElement('canvas');
+        vidCanvas.width = 1280;
+        vidCanvas.height = 720;
+        const vctx = vidCanvas.getContext('2d');
+
+        const mimeTypes = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+        const selectedMime = mimeTypes.find(type => MediaRecorder.isTypeSupported(type)) || '';
+        const stream = vidCanvas.captureStream(30);
+        const recorder = selectedMime
+          ? new MediaRecorder(stream, { mimeType: selectedMime, videoBitsPerSecond: 4500000 })
+          : new MediaRecorder(stream);
+
+        const chunks = [];
+        recorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) chunks.push(e.data);
+        };
+
+        const recordingDone = new Promise((resolve) => {
+          recorder.onstop = () => {
+            if (!tripExportCancelled) {
+              const blob = new Blob(chunks, { type: selectedMime || 'video/webm' });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              const safeTrip = tripMeta.title.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+              a.href = url;
+              a.download = `${safeTrip}-entire-trip-movie.webm`;
+              document.body.appendChild(a);
+              a.click();
+              document.body.removeChild(a);
+              setTimeout(() => URL.revokeObjectURL(url), 5000);
+            }
+            resolve();
+          };
+        });
+
+        recorder.start();
+        const startTime = performance.now();
+
+        function drawCoverImage(img, scale, alpha = 1) {
+          const imgRatio = img.naturalWidth / img.naturalHeight;
+          const canvasRatio = 1280 / 720;
+          let sx = 0, sy = 0, sw = img.naturalWidth, sh = img.naturalHeight;
+          if (imgRatio > canvasRatio) {
+            sw = img.naturalHeight * canvasRatio;
+            sx = (img.naturalWidth - sw) / 2;
+          } else {
+            sh = img.naturalWidth / canvasRatio;
+            sy = (img.naturalHeight - sh) / 2;
+          }
+          const dw = 1280 * scale;
+          const dh = 720 * scale;
+          vctx.save();
+          vctx.globalAlpha = alpha;
+          vctx.drawImage(img, sx, sy, sw, sh, (1280 - dw) / 2, (720 - dh) / 2, dw, dh);
+          vctx.restore();
+        }
+
+        function renderTripMovieFrame(now) {
+          if (tripExportCancelled) {
+            recorder.stop();
+            closeTripExportModal();
+            showToast("Trip movie export cancelled.");
+            return;
+          }
+
+          const elapsed = now - startTime;
+          const overallT = clamp01(elapsed / totalDurationMs);
+          updateTripExportProgress(
+            elapsed < introMs
+              ? "Rendering Trip Title Intro..."
+              : `Rendering Photo ${Math.min(photos.length, Math.floor((elapsed - introMs) / perSlideMs) + 1)} of ${photos.length}...`,
+            Math.round(overallT * 100)
+          );
+
+          vctx.fillStyle = '#0d0f12';
+          vctx.fillRect(0, 0, 1280, 720);
+
+          if (elapsed < introMs) {
+            // Cinematic Trip Title Card
+            const introT = clamp01(elapsed / introMs);
+            drawCoverImage(loadedImages[0], 1.02 + introT * 0.05, 0.35);
+
+            vctx.strokeStyle = 'rgba(245, 158, 11, 0.5)';
+            vctx.lineWidth = 3;
+            vctx.strokeRect(48, 48, 1184, 624);
+
+            vctx.save();
+            vctx.globalAlpha = clamp01(introT * 2.5);
+            vctx.textAlign = 'center';
+            vctx.fillStyle = '#fbbf24';
+            vctx.font = 'bold 18px monospace';
+            vctx.fillText(`COMPLETE TRIP FILM  •  ${photos.length} MEMORIES`, 640, 270);
+
+            vctx.fillStyle = '#ffffff';
+            vctx.font = 'bold 52px Georgia, serif';
+            const titleLines = wrapCanvasText(vctx, tripMeta.title, 1020);
+            let ty = 345;
+            titleLines.slice(0, 2).forEach(l => {
+              vctx.fillText(l, 640, ty);
+              ty += 64;
+            });
+
+            vctx.fillStyle = '#d1d5db';
+            vctx.font = 'italic 24px Georgia, serif';
+            vctx.fillText(tripMeta.subtitle, 640, ty + 16);
+            vctx.restore();
+          } else {
+            const slideElapsed = elapsed - introMs;
+            const slideIdx = Math.min(photos.length - 1, Math.floor(slideElapsed / perSlideMs));
+            const slideT = clamp01((slideElapsed % perSlideMs) / perSlideMs);
+            const photo = photos[slideIdx];
+            const img = loadedImages[slideIdx];
+
+            // Alternate pan/zoom direction per slide
+            const zoomScale = slideIdx % 2 === 0 ? (1.0 + slideT * 0.08) : (1.08 - slideT * 0.08);
+            drawCoverImage(img, zoomScale, 1);
+
+            // Smooth crossfade from previous slide during first 22%
+            if (slideT < 0.22 && slideIdx > 0) {
+              const prevAlpha = 1 - (slideT / 0.22);
+              drawCoverImage(loadedImages[slideIdx - 1], 1.06, prevAlpha);
+            }
+
+            // Bottom gradient & caption
+            const grad = vctx.createLinearGradient(0, 360, 0, 720);
+            grad.addColorStop(0, 'rgba(13, 15, 18, 0)');
+            grad.addColorStop(0.5, 'rgba(13, 15, 18, 0.72)');
+            grad.addColorStop(1, 'rgba(13, 15, 18, 0.94)');
+            vctx.fillStyle = grad;
+            vctx.fillRect(0, 360, 1280, 360);
+
+            vctx.font = '19px sans-serif';
+            const storyLines = wrapCanvasText(vctx, photo.story, 1140).slice(0, 2);
+            const baseBottomY = storyLines.length > 1 ? 565 : 590;
+
+            vctx.fillStyle = '#fbbf24';
+            vctx.font = 'bold 16px monospace';
+            vctx.fillText(
+              `${String(slideIdx + 1).padStart(2, '0')} / ${String(photos.length).padStart(2, '0')}  •  ${photo.subtitle.toUpperCase()}`,
+              60,
+              baseBottomY - 44
+            );
+
+            vctx.fillStyle = '#ffffff';
+            vctx.font = 'bold 34px Georgia, serif';
+            vctx.fillText(photo.title, 60, baseBottomY);
+
+            vctx.fillStyle = '#e5e7eb';
+            vctx.font = '19px sans-serif';
+            storyLines.forEach((line, lIdx) => {
+              vctx.fillText(line, 60, baseBottomY + 32 + lIdx * 26);
+            });
+          }
+
+          if (elapsed < totalDurationMs) {
+            requestAnimationFrame(renderTripMovieFrame);
+          } else {
+            recorder.stop();
+          }
+        }
+
+        requestAnimationFrame(renderTripMovieFrame);
+        await recordingDone;
+
+        if (!tripExportCancelled) {
+          closeTripExportModal();
+          showToast(`Exported complete ${photos.length}-photo Trip Movie!`);
+        }
+      } catch (err) {
+        console.error(err);
+        closeTripExportModal();
+        showToast("Error exporting Trip Movie.");
+      }
+    }
+
+    function openTripExportModal(title, subtitle, iconName) {
+      document.getElementById('trip-export-title').textContent = title;
+      document.getElementById('trip-export-subtitle').textContent = subtitle;
+      document.getElementById('trip-export-step').textContent = "Starting...";
+      document.getElementById('trip-export-pct').textContent = "0%";
+      document.getElementById('trip-export-bar').style.width = "0%";
+      const modal = document.getElementById('trip-export-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      lucide.createIcons();
+    }
+
+    function updateTripExportProgress(stepText, pct) {
+      document.getElementById('trip-export-step').textContent = stepText;
+      document.getElementById('trip-export-pct').textContent = `${pct}%`;
+      document.getElementById('trip-export-bar').style.width = `${pct}%`;
+    }
+
+    function closeTripExportModal() {
+      const modal = document.getElementById('trip-export-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function cancelTripExport() {
+      tripExportCancelled = true;
+    }
+
+    /**
+     * =========================================================================
+     * 9. PAGE 3: LUXURY 3D FLIP BOOK (8+ FEATURES, UP TO 50 PHOTOS)
+     * =========================================================================
+     */
+    // Synthesized realistic paper turn sound via Web Audio API
+    let audioCtx = null;
+    function playPageTurnSound() {
+      if (!pageSoundEnabled) return;
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+
+        const duration = 0.24;
+        const bufferSize = Math.floor(audioCtx.sampleRate * duration);
+        const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+        const data = buffer.getChannelData(0);
+
+        for (let i = 0; i < bufferSize; i++) {
+          const env = Math.sin((i / bufferSize) * Math.PI);
+          data[i] = (Math.random() * 2 - 1) * env * 0.28;
+        }
+
+        const noise = audioCtx.createBufferSource();
+        noise.buffer = buffer;
+
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(650, audioCtx.currentTime);
+        filter.frequency.exponentialRampToValueAtTime(1450, audioCtx.currentTime + duration);
+        filter.Q.value = 1.4;
+
+        const gain = audioCtx.createGain();
+        gain.gain.setValueAtTime(0.01, audioCtx.currentTime);
+        gain.gain.linearRampToValueAtTime(0.35, audioCtx.currentTime + 0.06);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(audioCtx.destination);
+        noise.start();
+      } catch (e) {}
+    }
+
+    function setBookLayout(layout) {
+      bookLayout = layout;
+      renderFlipAlbum();
+      lucide.createIcons();
+    }
+
+    function setBookTheme(theme) {
+      bookTheme = theme;
+      renderFlipAlbum();
+      lucide.createIcons();
+    }
+
+    function togglePageSound() {
+      pageSoundEnabled = !pageSoundEnabled;
+      const btn = document.getElementById('btn-page-sound');
+      if (pageSoundEnabled) {
+        btn.className = 'p-1.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 transition-all cursor-pointer';
+        btn.innerHTML = `<i data-lucide="volume-2" class="w-3.5 h-3.5"></i>`;
+        playPageTurnSound();
+      } else {
+        btn.className = 'p-1.5 rounded-xl bg-white/5 border border-white/10 text-gray-500 transition-all cursor-pointer';
+        btn.innerHTML = `<i data-lucide="volume-x" class="w-3.5 h-3.5"></i>`;
+      }
+      lucide.createIcons();
+    }
+
+    function toggleAutoFlip() {
+      const btn = document.getElementById('btn-auto-flip');
+      if (autoFlipTimer) {
+        clearInterval(autoFlipTimer);
+        autoFlipTimer = null;
+        btn.className = 'flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-xs text-gray-200 transition-all cursor-pointer';
+        btn.innerHTML = `<i data-lucide="play" class="w-3.5 h-3.5 text-amber-400"></i><span class="hidden md:inline">Auto-Flip</span>`;
+      } else {
+        if (currentFlippedCount >= getTotalSheets()) {
+          currentFlippedCount = 0;
+          updateBookPositions();
+        }
+        btn.className = 'flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-500 text-zinc-950 font-semibold text-xs transition-all cursor-pointer';
+        btn.innerHTML = `<i data-lucide="pause" class="w-3.5 h-3.5"></i><span class="hidden md:inline">Pause</span>`;
+        autoFlipTimer = setInterval(() => {
+          if (currentFlippedCount < getTotalSheets()) {
+            flipNext();
+          } else {
+            toggleAutoFlip();
+          }
+        }, 3200);
+      }
+      lucide.createIcons();
+    }
+
+    function toggleBookmark(photoIdx) {
+      photos[photoIdx].bookmarked = !photos[photoIdx].bookmarked;
+      persistState();
+      renderFlipAlbum();
+      if (activeDrawerMode === 'bookmarks') renderBookDrawerGrid();
+      lucide.createIcons();
+      showToast(photos[photoIdx].bookmarked ? `Bookmarked Plate ${String(photoIdx + 1).padStart(2, '0')}` : "Removed bookmark");
+    }
+
+    function toggleBookDrawer(mode) {
+      const drawer = document.getElementById('book-drawer');
+      if (activeDrawerMode === mode && !drawer.classList.contains('hidden')) {
+        closeBookDrawer();
+        return;
+      }
+      activeDrawerMode = mode;
+      drawer.classList.remove('hidden');
+      renderBookDrawerGrid();
+      lucide.createIcons();
+    }
+
+    function closeBookDrawer() {
+      activeDrawerMode = null;
+      document.getElementById('book-drawer').classList.add('hidden');
+    }
+
+    function renderBookDrawerGrid() {
+      const titleEl = document.getElementById('book-drawer-title');
+      const grid = document.getElementById('book-drawer-grid');
+      grid.innerHTML = '';
+
+      const items = activeDrawerMode === 'bookmarks'
+        ? photos.map((p, i) => ({ p, i })).filter(({ p }) => p.bookmarked)
+        : photos.map((p, i) => ({ p, i }));
+
+      titleEl.textContent = activeDrawerMode === 'bookmarks'
+        ? `Bookmarked Memories (${items.length}) — Click to Jump`
+        : `Chapters & Index (${photos.length} Plates) — Click to Jump`;
+
+      if (!items.length) {
+        grid.innerHTML = `<p class="col-span-full text-xs text-gray-400 py-3 text-center">No bookmarked pages yet. Click the bookmark icon on any book page to save favorite memories.</p>`;
+        return;
+      }
+
+      items.forEach(({ p, i }) => {
+        const targetSheet = Math.floor((i + 1) / 2) + 1;
+        const btn = document.createElement('button');
+        btn.onclick = () => {
+          jumpToSheet(Math.min(getTotalSheets(), targetSheet));
+          closeBookDrawer();
+        };
+        btn.className = 'group text-left bg-black/50 hover:bg-amber-500/15 border border-white/10 hover:border-amber-500/40 rounded-xl p-1.5 transition-all cursor-pointer';
+        btn.innerHTML = `
+          <div class="aspect-[16/10] rounded-lg overflow-hidden bg-zinc-900 mb-1">
+            <img src="${p.url}" alt="${p.title}" class="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+          </div>
+          <div class="flex items-center justify-between text-[10px] font-mono text-amber-400">
+            <span>#${String(i + 1).padStart(2, '0')}</span>
+            ${p.bookmarked ? '<span>★</span>' : ''}
+          </div>
+          <p class="text-[11px] text-gray-200 truncate">${p.title}</p>
+        `;
+        grid.appendChild(btn);
+      });
+    }
+
+    function getActiveSpreadPhotoIndices() {
+      if (currentFlippedCount === 0 || currentFlippedCount >= getTotalSheets()) return [];
+      const leftIdx = (currentFlippedCount - 1) * 2;
+      const rightIdx = leftIdx + 1;
+      const res = [];
+      if (leftIdx < photos.length) res.push(leftIdx);
+      if (rightIdx < photos.length) res.push(rightIdx);
+      return res;
+    }
+
+    function openCurrentSpreadLoupe() {
+      const indices = getActiveSpreadPhotoIndices();
+      const targetIdx = indices.length ? indices[0] : 0;
+      openLoupeForPhoto(targetIdx);
+    }
+
+    function openLoupeForPhoto(idx) {
+      const photo = photos[idx];
+      if (!photo) return;
+      document.getElementById('loupe-img').src = photo.url;
+      document.getElementById('loupe-plate').textContent = `PLATE ${String(idx + 1).padStart(2, '0')} OF ${String(photos.length).padStart(2, '0')}`;
+      document.getElementById('loupe-title').textContent = photo.title;
+      document.getElementById('loupe-subtitle').textContent = photo.subtitle;
+      document.getElementById('loupe-story').textContent = photo.story;
+      document.getElementById('loupe-pdf-btn').onclick = () => downloadFramePDF(idx);
+      document.getElementById('loupe-vid-btn').onclick = () => exportFrameVideo(idx);
+
+      const modal = document.getElementById('loupe-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      lucide.createIcons();
+    }
+
+    function closeLoupeModal() {
+      const modal = document.getElementById('loupe-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function getThemeClasses() {
+      if (bookTheme === 'cream') {
+        return {
+          pageBg: 'bg-[#f4efe6] text-stone-900',
+          titleText: 'text-stone-900',
+          bodyText: 'text-stone-700',
+          mutedText: 'text-stone-500',
+          borderSubtle: 'border-stone-300',
+          btnBg: 'bg-stone-900/10 hover:bg-stone-900/20 text-stone-800'
+        };
+      }
+      if (bookTheme === 'gallery') {
+        return {
+          pageBg: 'bg-[#ffffff] text-zinc-900',
+          titleText: 'text-zinc-950',
+          bodyText: 'text-zinc-600',
+          mutedText: 'text-zinc-400',
+          borderSubtle: 'border-zinc-200',
+          btnBg: 'bg-zinc-900/10 hover:bg-zinc-900/20 text-zinc-800'
+        };
+      }
+      return {
+        pageBg: 'bg-[#161920] text-gray-100',
+        titleText: 'text-white',
+        bodyText: 'text-gray-300',
+        mutedText: 'text-gray-400',
+        borderSubtle: 'border-white/10',
+        btnBg: 'bg-white/10 hover:bg-white/20 text-gray-200'
+      };
+    }
+
+    function renderFlipAlbum() {
+      const wrapper = document.getElementById('book-wrapper');
+      if (!wrapper) return;
+      wrapper.innerHTML = '';
+
+      const totalSheets = getTotalSheets();
+      currentFlippedCount = Math.min(currentFlippedCount, totalSheets);
+
+      const slider = document.getElementById('album-jump-slider');
+      if (slider) {
+        slider.max = totalSheets;
+        slider.value = currentFlippedCount;
+      }
+
+      const sheetsConfig = [];
+
+      // Sheet 0: Front Cover + Photo 0 on Back
+      sheetsConfig.push({
+        frontHtml: `
+          <div class="hardcover-front w-full h-full p-6 sm:p-10 flex flex-col justify-between text-left relative">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-mono uppercase tracking-[0.25em] text-amber-400/90">Collector's Monograph</span>
+              <span class="text-xs font-mono text-amber-400/80">${photos.length} PLATES</span>
+            </div>
+            <div class="my-auto py-3">
+              <div class="w-12 h-1 bg-amber-500 rounded-full mb-4"></div>
+              <h2 class="font-serif text-2xl sm:text-4xl font-bold text-white leading-tight line-clamp-3">${tripMeta.title}</h2>
+              <p class="text-xs sm:text-sm text-gray-400 mt-3 max-w-xs leading-relaxed line-clamp-2">${tripMeta.subtitle}</p>
+              <div class="mt-4 w-28 h-16 rounded-lg overflow-hidden border border-amber-500/30 shadow-lg">
+                <img src="${photos[0].url}" alt="Cover preview" class="w-full h-full object-cover" />
+              </div>
+            </div>
+            <div class="flex items-center justify-between border-t border-white/10 pt-4 text-xs text-gray-400">
+              <span>Lumina 50 Archive</span>
+              <span class="text-amber-400 flex items-center gap-1 font-medium">Open Book <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i></span>
+            </div>
+          </div>
+        `,
+        backHtml: createAlbumPhotoPageHTML(0)
+      });
+
+      // Middle Sheets: Pair remaining photos (1,2), (3,4), ...
+      const middleSheetCount = totalSheets - 2;
+      for (let m = 0; m < middleSheetCount; m++) {
+        const frontPhotoIdx = 1 + m * 2;
+        const backPhotoIdx = frontPhotoIdx + 1;
+
+        sheetsConfig.push({
+          frontHtml: frontPhotoIdx < photos.length ? createAlbumPhotoPageHTML(frontPhotoIdx) : createColophonPageHTML(),
+          backHtml: backPhotoIdx < photos.length ? createAlbumPhotoPageHTML(backPhotoIdx) : createColophonPageHTML()
+        });
+      }
+
+      // Final Sheet: Front = Colophon (if photos.length is odd, otherwise last photo already took back of previous sheet) + Back Cover
+      sheetsConfig.push({
+        frontHtml: createColophonPageHTML(),
+        backHtml: `
+          <div class="hardcover-back w-full h-full p-8 flex flex-col items-center justify-center text-center">
+            <div class="w-12 h-12 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center mb-4">
+              <i data-lucide="aperture" class="w-6 h-6 text-amber-400"></i>
+            </div>
+            <p class="font-serif text-xl text-white">${tripMeta.title}</p>
+            <p class="text-xs text-amber-400/80 font-mono mt-1">${photos.length} ARCHIVAL PLATES</p>
+            <p class="text-xs text-gray-500 mt-3">Click to flip back through the album</p>
+          </div>
+        `
+      });
+
+      sheetsConfig.forEach((sheet, i) => {
+        const leaf = document.createElement('div');
+        leaf.className = 'book-sheet';
+        leaf.id = `book-sheet-${i}`;
+
+        leaf.addEventListener('click', () => {
+          if (i >= currentFlippedCount) {
+            flipNext();
+          } else {
+            flipPrev();
+          }
+        });
+
+        leaf.innerHTML = `
+          <div class="sheet-face sheet-front">${sheet.frontHtml}</div>
+          <div class="sheet-face sheet-back">${sheet.backHtml}</div>
+        `;
+
+        wrapper.appendChild(leaf);
+      });
+
+      updateBookPositions();
+    }
+
+    function createColophonPageHTML() {
+      const t = getThemeClasses();
+      return `
+        <div class="w-full h-full p-6 sm:p-10 flex flex-col justify-between ${t.pageBg} text-center">
+          <span class="text-[11px] font-mono uppercase tracking-[0.25em] ${t.mutedText}">Index & Colophon</span>
+          <div class="my-auto max-w-xs mx-auto space-y-3">
+            <i data-lucide="sparkles" class="w-7 h-7 text-amber-500 mx-auto"></i>
+            <h3 class="font-serif text-2xl ${t.titleText} font-semibold">End of Journey</h3>
+            <p class="text-xs ${t.bodyText} leading-relaxed">
+              Export all ${photos.length} memories as a multi-page photo book PDF or cinematic trip video.
+            </p>
+            <div class="flex flex-wrap justify-center gap-2 pt-2" onclick="event.stopPropagation()">
+              <button onclick="downloadEntireTripPDF()" class="px-3.5 py-2 rounded-xl bg-amber-500 text-zinc-950 text-xs font-semibold cursor-pointer">
+                Trip PDF
+              </button>
+              <button onclick="exportEntireTripVideo()" class="px-3.5 py-2 rounded-xl ${t.btnBg} text-xs font-medium cursor-pointer">
+                Trip Video
+              </button>
+            </div>
+          </div>
+          <span class="text-[11px] font-mono ${t.mutedText}">${photos.length} / ${photos.length} PLATES COMPLETE</span>
+        </div>
+      `;
+    }
+
+    function createAlbumPhotoPageHTML(photoIdx) {
+      const photo = photos[photoIdx];
+      const num = String(photoIdx + 1).padStart(2, '0');
+      const t = getThemeClasses();
+      const nw = photo.naturalWidth || 1400;
+      const nh = photo.naturalHeight || 933;
+      const ar = photo.aspectRatio || (nw / nh);
+      const ratioCss = frameFitMode === 'exact' ? `${nw} / ${nh}` : `${ar.toFixed(6)}`;
+
+      // Layout-specific photo frame container that dynamically matches the photo's natural aspect ratio
+      let photoFrameHTML = '';
+      if (bookLayout === 'polaroid') {
+        photoFrameHTML = `
+          <div class="my-2 flex-1 min-h-0 flex items-center justify-center w-full">
+            <div style="--photo-ratio: ${ratioCss};" class="book-auto-ratio-frame bg-white p-2 pb-5 rounded-sm shadow-xl flex items-center justify-center">
+              <div class="w-full h-full overflow-hidden bg-zinc-900 flex items-center justify-center">
+                <img src="${photo.url}" alt="${photo.title}" onload="measureAndSyncPhoto(${photoIdx}, this)" class="w-full h-full object-contain" />
+              </div>
+            </div>
+          </div>
+        `;
+      } else if (bookLayout === 'magazine') {
+        photoFrameHTML = `
+          <div class="my-1.5 flex-1 min-h-0 flex items-center justify-center w-full">
+            <div style="--photo-ratio: ${ratioCss};" class="book-auto-ratio-frame rounded-xl overflow-hidden shadow-lg relative flex items-center justify-center bg-black/30">
+              <img src="${photo.url}" alt="${photo.title}" onload="measureAndSyncPhoto(${photoIdx}, this)" class="w-full h-full object-contain" />
+              <span class="absolute bottom-2 right-2 px-2 py-0.5 rounded bg-black/65 text-[10px] font-mono text-amber-300">${photo.date}</span>
+            </div>
+          </div>
+        `;
+      } else if (bookLayout === 'postcard') {
+        photoFrameHTML = `
+          <div class="my-2 flex-1 min-h-0 flex items-center justify-center w-full">
+            <div style="--photo-ratio: ${ratioCss};" class="book-auto-ratio-frame border-2 border-dashed ${t.borderSubtle} p-1.5 rounded-lg relative flex items-center justify-center">
+              <img src="${photo.url}" alt="${photo.title}" onload="measureAndSyncPhoto(${photoIdx}, this)" class="w-full h-full object-contain rounded" />
+              <div class="absolute top-2.5 right-2.5 w-8 h-10 bg-amber-500/90 text-zinc-950 font-mono text-[9px] font-bold flex flex-col items-center justify-center border border-zinc-900/30 shadow rotate-3">
+                <span>AIR</span>
+                <span>#${num}</span>
+              </div>
+            </div>
+          </div>
+        `;
+      } else if (bookLayout === 'editorial') {
+        photoFrameHTML = `
+          <div class="my-2 flex-1 min-h-0 flex items-center justify-center w-full">
+            <div style="--photo-ratio: ${ratioCss};" class="book-auto-ratio-frame rounded-2xl overflow-hidden border ${t.borderSubtle} shadow-md flex items-center justify-center bg-black/20">
+              <img src="${photo.url}" alt="${photo.title}" onload="measureAndSyncPhoto(${photoIdx}, this)" class="w-full h-full object-contain" />
+            </div>
+          </div>
+        `;
+      } else {
+        // Classic Archival Mat auto-sized to natural photo aspect ratio
+        photoFrameHTML = `
+          <div class="my-2 flex-1 min-h-0 flex items-center justify-center w-full">
+            <div style="--photo-ratio: ${ratioCss};" class="book-auto-ratio-frame bg-[#f5f3ef] p-2 sm:p-2.5 rounded shadow-lg flex items-center justify-center">
+              <div class="w-full h-full overflow-hidden bg-zinc-900 flex items-center justify-center">
+                <img src="${photo.url}" alt="${photo.title}" onload="measureAndSyncPhoto(${photoIdx}, this)" class="w-full h-full object-contain" />
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="w-full h-full p-4 sm:p-6 flex flex-col justify-between ${t.pageBg}">
+          <!-- Page Top Header with Bookmark, Loupe & Pic Exports -->
+          <div class="flex items-center justify-between text-[11px] font-mono ${t.mutedText}">
+            <span>PLATE ${num}</span>
+            <div class="flex items-center gap-1" onclick="event.stopPropagation()">
+              <button onclick="toggleBookmark(${photoIdx})" title="Bookmark Memory" class="p-1.5 rounded-lg ${photo.bookmarked ? 'bg-amber-500 text-zinc-950' : t.btnBg} transition-colors cursor-pointer">
+                <i data-lucide="bookmark" class="w-3 h-3"></i>
+              </button>
+              <button onclick="openLoupeForPhoto(${photoIdx})" title="Zoom Inspection" class="p-1.5 rounded-lg ${t.btnBg} transition-colors cursor-pointer">
+                <i data-lucide="zoom-in" class="w-3 h-3"></i>
+              </button>
+              <button onclick="downloadFramePDF(${photoIdx})" title="Download Pic PDF" class="p-1.5 rounded-lg ${t.btnBg} transition-colors cursor-pointer">
+                <i data-lucide="file-down" class="w-3 h-3"></i>
+              </button>
+              <button onclick="exportFrameVideo(${photoIdx})" title="Export Pic Video" class="p-1.5 rounded-lg ${t.btnBg} transition-colors cursor-pointer">
+                <i data-lucide="video" class="w-3 h-3"></i>
+              </button>
+            </div>
+          </div>
+
+          ${photoFrameHTML}
+
+          <!-- Page Caption & Editable Story Text -->
+          <div class="pt-1 flex-1 flex flex-col justify-between min-h-0" onclick="event.stopPropagation()">
+            <div class="min-w-0 overflow-y-auto pr-1">
+              <h3 
+                contenteditable="true"
+                spellcheck="false"
+                onblur="updatePhotoField(${photoIdx}, 'title', this.innerText)"
+                onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}"
+                title="Click to edit title"
+                class="font-serif text-base sm:text-lg ${t.titleText} font-semibold leading-snug rounded px-1 -mx-1 hover:bg-amber-500/10 focus:outline-none cursor-text"
+              >${photo.title}</h3>
+              <p 
+                contenteditable="true"
+                spellcheck="false"
+                onblur="updatePhotoField(${photoIdx}, 'story', this.innerText)"
+                title="Click to edit story text"
+                class="text-xs ${t.bodyText} leading-relaxed mt-1.5 rounded px-1 -mx-1 hover:bg-amber-500/10 focus:outline-none cursor-text line-clamp-4"
+              >${photo.story}</p>
+            </div>
+            <div class="flex items-center justify-between pt-2 border-t ${t.borderSubtle} mt-2">
+              <span class="text-[10px] ${t.mutedText} truncate">${photo.subtitle}</span>
+              <span class="text-xs font-mono text-amber-500 shrink-0">${num}</span>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function jumpToSheet(targetSheet) {
+      const totalSheets = getTotalSheets();
+      const clamped = Math.max(0, Math.min(totalSheets, targetSheet));
+      if (clamped !== currentFlippedCount) {
+        currentFlippedCount = clamped;
+        playPageTurnSound();
+        updateBookPositions();
+      }
+    }
+
+    function updateBookPositions() {
+      const wrapper = document.getElementById('book-wrapper');
+      const label = document.getElementById('album-spread-label');
+      const prevBtn = document.getElementById('btn-flip-prev');
+      const nextBtn = document.getElementById('btn-flip-next');
+      const slider = document.getElementById('album-jump-slider');
+      const counter = document.getElementById('album-sheet-counter');
+
+      const totalSheets = getTotalSheets();
+      if (!wrapper) return;
+
+      wrapper.classList.remove('closed-front', 'closed-back', 'open-spread');
+      if (currentFlippedCount === 0) {
+        wrapper.classList.add('closed-front');
+      } else if (currentFlippedCount >= totalSheets) {
+        wrapper.classList.add('closed-back');
+      } else {
+        wrapper.classList.add('open-spread');
+      }
+
+      for (let i = 0; i < totalSheets; i++) {
+        const leaf = document.getElementById(`book-sheet-${i}`);
+        if (!leaf) continue;
+
+        if (i < currentFlippedCount) {
+          leaf.classList.add('flipped');
+          leaf.style.zIndex = i + 1;
+        } else {
+          leaf.classList.remove('flipped');
+          leaf.style.zIndex = totalSheets - i;
+        }
+      }
+
+      if (currentFlippedCount === 0) {
+        label.textContent = "Hardcover Front Cover";
+      } else if (currentFlippedCount >= totalSheets) {
+        label.textContent = "Hardcover Back Cover";
+      } else {
+        const leftIdx = (currentFlippedCount - 1) * 2 + 1;
+        const rightIdx = leftIdx + 1;
+        label.textContent = rightIdx <= photos.length
+          ? `Spread ${currentFlippedCount} • Plate ${String(leftIdx).padStart(2, '0')} & Plate ${String(rightIdx).padStart(2, '0')}`
+          : `Spread ${currentFlippedCount} • Plate ${String(leftIdx).padStart(2, '0')} & Colophon`;
+      }
+
+      if (slider) slider.value = currentFlippedCount;
+      if (counter) counter.textContent = `${currentFlippedCount}/${totalSheets}`;
+      if (prevBtn) prevBtn.disabled = currentFlippedCount === 0;
+      if (nextBtn) nextBtn.disabled = currentFlippedCount >= totalSheets;
+    }
+
+    function flipNext() {
+      if (currentFlippedCount < getTotalSheets()) {
+        currentFlippedCount++;
+        playPageTurnSound();
+        updateBookPositions();
+      }
+    }
+
+    function flipPrev() {
+      if (currentFlippedCount > 0) {
+        currentFlippedCount--;
+        playPageTurnSound();
+        updateBookPositions();
+      }
+    }
+
+    // Touch Swipe Gesture Support for 3D Flip Book
+    let touchStartX = 0;
+    const bookScene = document.getElementById('book-scene');
+    if (bookScene) {
+      bookScene.addEventListener('touchstart', (e) => {
+        touchStartX = e.changedTouches[0].screenX;
+      }, { passive: true });
+      bookScene.addEventListener('touchend', (e) => {
+        const deltaX = e.changedTouches[0].screenX - touchStartX;
+        if (Math.abs(deltaX) > 45) {
+          if (deltaX < 0) flipNext();
+          else flipPrev();
+        }
+      }, { passive: true });
+    }
+
+    // Keyboard navigation when viewing the Flip Album
+    document.addEventListener('keydown', (e) => {
+      if (activePage !== 'album') return;
+      if (document.activeElement && document.activeElement.isContentEditable) return;
+      if (e.key === 'ArrowRight') flipNext();
+      if (e.key === 'ArrowLeft') flipPrev();
+    });
+
+    /**
+     * =========================================================================
+     * 10. TOAST NOTIFICATION & BOOTSTRAP
+     * =========================================================================
+     */
+    let toastTimer = null;
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      const toastText = document.getElementById('toastText');
+      toastText.textContent = msg;
+
+      toast.classList.remove('opacity-0', '-translate-y-3');
+      toast.classList.add('opacity-100', 'translate-y-0');
+
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.remove('opacity-100', 'translate-y-0');
+        toast.classList.add('opacity-0', '-translate-y-3');
+      }, 3400);
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      lucide.createIcons();
+      updateAllCountBadges();
+      syncIntroTextUI();
+      syncIntroZoomUI();
+      syncHomeTextUI();
+      renderGalleryFrames();
+      renderFlipAlbum();
+      lucide.createIcons();
+
+      // Start with the dedicated intro image and fall back to the first photo if it is missing.
+      introImagePinned = true;
+      loadIntroSource(IMAGE_SRC, true);
+    });
+  </script>
+</body>
+</html>
